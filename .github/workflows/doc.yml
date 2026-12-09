@@ -1,0 +1,52 @@
+---
+name: doc
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# Allow only one concurrent Pages deployment, without canceling in-progress runs.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: cargo doc
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the toolchain pinned in rust-toolchain.toml
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: Run cargo doc
+        run: cargo doc
+
+      # `cargo doc` does not generate a root index.html for a single crate,
+      # so add a redirect to the crate's documentation page.
+      # https://dev.to/deciduously/prepare-your-rust-api-docs-for-github-pages-2n5i
+      - name: Add root redirect to crate docs
+        run: echo "<meta http-equiv=\"refresh\" content=\"0; url=arena\">" > target/doc/index.html
+
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: target/doc
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
