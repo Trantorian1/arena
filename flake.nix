@@ -33,6 +33,8 @@
         libpkgs,
         ...
       }: {
+        formatter = pkgs.alejandra;
+
         packages = {
           sandbox = opencode-sandbox'.packages.sandbox.override {
             opencode-sandbox = {
@@ -52,6 +54,7 @@
           devenv = libpkgs.mkEnv {
             packages = with pkgs; [
               (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
+              self'.formatter
             ];
           };
         };
