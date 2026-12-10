@@ -23,4 +23,4 @@ jobs:
       - uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Run cargo test
-        run: cargo test
+        run: MIRIFLAGS="-Zmiri-disable-isolation" cargo miri test

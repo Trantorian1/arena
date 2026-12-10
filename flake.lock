@@ -1,5 +1,48 @@
 {
   "nodes": {
+    "kani-flake": {
+      "inputs": {
+        "kani-src": "kani-src",
+        "nixlib": "nixlib",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "rust-overlay": "rust-overlay"
+      },
+      "locked": {
+        "lastModified": 1796815541,
+        "narHash": "sha256-ZoZP1aC/2QVte2AzPH2qGwxfTTQKVd4TLarkrXv0ejc=",
+        "owner": "trantorian1",
+        "repo": "kani-flake",
+        "rev": "a6c233430d7eaa84318083e3c0ca6ea975dc5fb6",
+        "type": "github"
+      },
+      "original": {
+        "owner": "trantorian1",
+        "repo": "kani-flake",
+        "type": "github"
+      }
+    },
+    "kani-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1796691876,
+        "narHash": "sha256-+9mUc9vF6OspGYbXzhOVknJNMxA1s5RLdrcycI32Xg4=",
+        "ref": "main",
+        "rev": "2ab619d529aca4f3f24a175a4874adc0ae5b3f02",
+        "revCount": 2752,
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/model-checking/kani"
+      },
+      "original": {
+        "ref": "main",
+        "rev": "2ab619d529aca4f3f24a175a4874adc0ae5b3f02",
+        "submodules": true,
+        "type": "git",
+        "url": "https://github.com/model-checking/kani"
+      }
+    },
     "microvm": {
       "inputs": {
         "nixpkgs": [
@@ -29,6 +72,21 @@
         "owner": "nix-util",
         "repo": "nixlib",
         "rev": "b6f82a82757330a9c09b1768a0fffbd97331d377",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-util",
+        "repo": "nixlib",
+        "type": "github"
+      }
+    },
+    "nixlib_2": {
+      "locked": {
+        "lastModified": 1796898587,
+        "narHash": "sha256-biCYtqy9ZTqe4VHxLHas/0gwVGrY0FqQapzYRGfyL70=",
+        "owner": "nix-util",
+        "repo": "nixlib",
+        "rev": "7e6d10c7e730cfca9aa9ece8965032959dfc05df",
         "type": "github"
       },
       "original": {
@@ -102,15 +160,16 @@
     },
     "root": {
       "inputs": {
-        "nixlib": "nixlib",
+        "kani-flake": "kani-flake",
+        "nixlib": "nixlib_2",
         "nixpkgs": "nixpkgs",
-        "opencode-sandbox": "opencode-sandbox",
-        "rust-overlay": "rust-overlay"
+        "opencode-sandbox": "opencode-sandbox"
       }
     },
     "rust-overlay": {
       "inputs": {
         "nixpkgs": [
+          "kani-flake",
           "nixpkgs"
         ]
       },

@@ -4,6 +4,10 @@
 nix-store-overlay.img
 .sandbox
 
+# Testing
+
+__fuzz__
+
 # Secrets
 
 .env
