@@ -3,8 +3,8 @@
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
     nixlib.url = "github:nix-util/nixlib";
 
-    rust-overlay.url = "github:oxalica/rust-overlay";
-    rust-overlay.inputs.nixpkgs.follows = "nixpkgs";
+    kani-flake.url = "github:trantorian1/kani-flake";
+    kani-flake.inputs.nixpkgs.follows = "nixpkgs";
 
     opencode-sandbox.url = "github:OpencodeSandbox/opencode-sandbox?ref=feat/opencodev2";
     opencode-sandbox.inputs.nixpkgs.follows = "nixpkgs";
@@ -15,19 +15,15 @@
     nixlib.flake inputs ({
       self,
       nixpkgs,
-      rust-overlay,
       lib,
       ...
     }: {
       systems = ["x86_64-linux"];
 
-      overlays = {inherit (rust-overlay.overlays) rust-overlay;};
-
-      pkgsOverlays = lib.attrValues self.overlays;
-
       perSystem = {
         self',
         opencode-sandbox',
+        kani-flake',
         pkgs,
         lib,
         libpkgs,
@@ -53,8 +49,20 @@
 
           devenv = libpkgs.mkEnv {
             packages = with pkgs; [
-              (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
               self'.formatter
+
+              cargo-bolero
+              gcc
+
+              kani-flake'.packages.kani
+              (kani-flake'.packages.rust-bin.override {
+                extensions = [
+                  "rust-analyzer"
+                  "rust-src"
+                  "rustfmt"
+                  "miri"
+                ];
+              })
             ];
           };
         };

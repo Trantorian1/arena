@@ -8,6 +8,24 @@ repository = "https://github.com/Trantorian1/arena"
 keywords = ["allocator", "allocation", "arena", "bumb"]
 categories = ["Memory management", "Rust patterns"]
 
+# Kani
+
+[workspace.metadata.kani.unstable]
+quantifiers = true
+loop-contracts = true
+function-contracts = true
+stubbing = true
+
+# Bolero
+
+[profile.fuzz]
+inherits = "dev"
+opt-level = 3
+incremental = false
+codegen-units = 1
+
+# Lints
+
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(kani)'] }
 missing_docs = "warn"
@@ -41,6 +59,8 @@ undocumented_unsafe_blocks = "warn"
 clone_on_ref_ptr = "warn"
 str_to_string = "warn"
 semicolon_if_nothing_returned = "warn"
+
+# Deps
 
 [dependencies]
 region = "4.0.2"

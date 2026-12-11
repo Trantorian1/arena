@@ -1,6 +1,6 @@
 # Arena
 
-**Fixed-size arena allocator**
+**A formally verified fixed-size arena allocator**
 
 [![](https://img.shields.io/github/actions/workflow/status/trantorian1/arena/doc.yml?label=docs)](https://trantorian1.github.io/arena/)
 ![](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FTrantorian1%2Farena%2Frefs%2Fheads%2Fmain%2FCargo.toml&query=package.version&label=version)
@@ -25,6 +25,16 @@ order to avoid leakage caused by reallocations which cannot grow in-place. This 
 important in the context of static memory allocation which forbids us from requesting more memory 
 at runtime. In practice, this means that you should only mutate a single collection at once, as
 interleaving mutations between several collections will lead to rampant memory growth.
+
+## Formal proving
+
+Testing uses [kani] under the hood to formally prove certain `unsafe` properties of the `Arena`
+allocator. Those tests can be found under the `validate` module in `lib.rs`, along with a short 
+description of the invariants being exercised. The full set of proofs can be run with:
+
+```bash
+cargo kani --tests
+```
 
 ## Example
 
@@ -102,3 +112,5 @@ fn main() {
     assert!(arena.is_empty());
 }
 ```
+
+[kani]: https://github.com/model-checking/kani
