@@ -870,7 +870,19 @@ mod validate {
 
     use std::alloc::Allocator as _;
 
+    // We use a type which is different from `u8` in our allocations so as to actually exercise
+    // alignment paths. Importantly, with `u16` having a size in bites double that of `u8` and as we
+    // create each arena with only MAX_SIZE bytes available, this means that half of the problem
+    // space will result in allocations which are too large for the arena, so that proofs still
+    // exercise allocation failures.
+    //
+    // We could have chosen an even larger type, such as `u32`, however the added property of
+    // bisecting the problem space is nice if ever we run a harness in fuzzing mode.
+    type T = u16;
+
     const MAX_SIZE: usize = 256;
+    const ONES: [T; MAX_SIZE] = [1; MAX_SIZE];
+    const ZEROES: [T; MAX_SIZE] = [0; MAX_SIZE];
 
     /// Validates that for any successful call to [`Arena::allocate`]:
     ///
@@ -878,6 +890,8 @@ mod validate {
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
     /// - Deallocating the same block of memory leaves the arena empty.
+    ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
     /// # Kani
     ///
@@ -888,28 +902,32 @@ mod validate {
     #[cfg_attr(kani, kani::proof)]
     fn prove_allocate_invariants() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
             .with_generator(generator)
             .cloned()
             .for_each(|(reserved, allocate)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
+                let head = arena.head.get();
 
-                if let Ok(layout) = std::alloc::Layout::array::<u32>(allocate)
+                if let Ok(layout) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr) = arena.allocate(layout)
                 {
-                    assert!(ptr.cast::<u32>().is_aligned());
+                    assert!(ptr.cast::<T>().is_aligned());
                     assert!(arena.alloc.as_range().contains(&ptr.addr().get()));
-                    assert_eq!(ptr.len(), allocate * std::mem::size_of::<u32>());
+                    assert_eq!(ptr.len(), allocate * std::mem::size_of::<T>());
 
                     // SAFETY: `ptr` was previously allocated through `arena` using `layout`.
                     unsafe { arena.deallocate(ptr.cast::<u8>(), layout) };
 
                     assert!(arena.is_empty());
+                } else {
+                    // Failed allocations should not mutate the arena
+                    assert_eq!(arena.head.get(), head);
                 }
             });
     }
@@ -922,6 +940,8 @@ mod validate {
     /// - The block of memory returned was grown in-place.
     /// - Deallocating the same block of memory leaves the arena empty.
     ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
+    ///
     /// # Kani
     ///
     /// ```bash
@@ -931,8 +951,8 @@ mod validate {
     #[cfg_attr(kani, kani::proof)]
     fn prove_grow_invariants_in_place() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
@@ -941,32 +961,39 @@ mod validate {
                 (
                     reserved,
                     allocate,
-                    bolero::produce::<usize>().with().bounds(allocate..MAX_SIZE),
+                    bolero::produce::<usize>().with().bounds(allocate..=MAX_SIZE),
                 )
             })
             .cloned()
             .for_each(|(reserved, allocate, grow)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
-                if let Ok(layout_1) = std::alloc::Layout::array::<u32>(allocate)
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
-                    && let Ok(layout_2) = std::alloc::Layout::array::<u32>(grow)
-                    // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                    // and `layout_2` >= `layout_1`
-                    && let Ok(ptr_2) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_2) }
                 {
-                    assert!(ptr_2.cast::<u32>().is_aligned());
-                    assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
-                    assert_eq!(ptr_2.len(), grow * std::mem::size_of::<u32>());
+                    let head = arena.head.get();
 
-                    // grow in-place
-                    assert_eq!(ptr_2.addr(), ptr_1.addr());
+                    if let Ok(layout_2) = std::alloc::Layout::array::<T>(grow)
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
+                        // and `layout_2` >= `layout_1`
+                        && let Ok(ptr_2) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_2) }
+                    {
+                        assert!(ptr_2.cast::<T>().is_aligned());
+                        assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
+                        assert_eq!(ptr_2.len(), grow * std::mem::size_of::<T>());
 
-                    // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
-                    unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+                        // grow in-place
+                        assert_eq!(ptr_2.addr(), ptr_1.addr());
 
-                    assert!(arena.is_empty());
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+
+                        assert!(arena.is_empty());
+                    } else {
+                        // Failed growth which is at the head should not mutate the arena
+                        assert_eq!(arena.head.get(), head);
+                    }
                 }
             });
     }
@@ -977,8 +1004,11 @@ mod validate {
     /// - The resulting pointer is correctly aligned.
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
-    /// - The block of memory returned could not be grown in-place.
+    /// - The block of memory returned is not grown in-place.
+    /// - Leftover bytes from the previous block of memory are correctly copied over.
     /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
+    ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
     /// # Kani
     ///
@@ -987,10 +1017,11 @@ mod validate {
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
+    #[cfg_attr(kani, kani::unwind(257))]
     fn prove_grow_invariants_fallback() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
@@ -999,40 +1030,72 @@ mod validate {
                 (
                     reserved,
                     allocate,
-                    bolero::produce::<usize>().with().bounds(allocate..MAX_SIZE),
+                    bolero::produce::<usize>()
+                        .with()
+                        .bounds(allocate..=MAX_SIZE),
                 )
             })
             .cloned()
             .for_each(|(reserved, allocate, grow)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
-                if let Ok(layout_1) = std::alloc::Layout::array::<u32>(allocate)
-                    && let Ok(ptr_1) = arena.allocate(layout_1)
-                    && let Ok(layout_2) = std::alloc::Layout::array::<u32>(allocate)
-                    && let Ok(ptr_2) = arena.allocate(layout_2)
-                    && let Ok(layout_3) = std::alloc::Layout::array::<u32>(grow)
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
+                    && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
+                    && let Ok(layout_2) = std::alloc::Layout::array::<T>(allocate)
+                    && let Ok(ptr_2) = arena.allocate(layout_2).map(std::ptr::NonNull::cast::<T>)
+                {
+                    // SAFETY: it is proven in the tests above that `ptr_1` is properly aligned to T
+                    // and that it points to a region of memory which is valid for
+                    // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
+                    // from `ONES`.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
+                    };
+
+                    let head = arena.head.get();
+
+                    if let Ok(layout_3) = std::alloc::Layout::array::<T>(grow)
                     // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
                     // and `layout_3` >= `layout_1`
                     && let Ok(ptr_3) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_3) }
-                {
-                    assert!(ptr_3.cast::<u32>().is_aligned());
-                    assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
-                    assert_eq!(ptr_3.len(), grow * std::mem::size_of::<u32>());
+                    {
+                        // Collections will typically free ptr_1 right after reallocation. This
+                        // clashes with the arena's stacked design and makes it so that portion of
+                        // memory cannot be reclaimed.
+                        //
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
 
-                    // cannot grow in-place: ptr_1 was not at the head of the arena at the time grow
-                    // was called
-                    assert_ne!(ptr_3.addr(), ptr_1.addr());
+                        assert!(ptr_3.cast::<T>().is_aligned());
+                        assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
+                        assert_eq!(ptr_3.len(), grow * std::mem::size_of::<T>());
 
-                    // SAFETY: `ptr_3` was previously allocated through `arena` using `layout`.
-                    unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_1) };
+                        // cannot grow in-place: ptr_1 was not at the head of the arena at the time
+                        // grow was called
+                        assert_ne!(ptr_3.addr(), ptr_1.addr());
 
-                    // SAFETY: `ptr_2` was previously allocated through `arena` using `layout`.
-                    unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_1) };
+                        // SAFETY: `ptr_3` is allocated by `grow`, which is proven in the tests
+                        // above to allocate a valid block of memory over `grow` bytes, where
+                        // `grow >= allocate`.
+                        let slice =
+                            unsafe { std::slice::from_raw_parts(ptr_3.as_ptr().cast::<T>(), grow) };
 
-                    // `ptr_1` could not be grown in-place which left memory dangling in the arena,
-                    // causing a leak.
-                    assert!(!arena.is_empty());
+                        assert_eq!(&slice[..allocate], &ONES[..allocate]);
+
+                        // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
+                        unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
+
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+
+                        // `ptr_1` could not be grown in-place which left memory dangling in the
+                        // arena after it was freed, causing a leak.
+                        assert!(!arena.is_empty());
+                    } else {
+                        // Failed growth which isn't at the head should not mutate the arena
+                        assert_eq!(arena.head.get(), head);
+                    }
                 }
             });
     }
@@ -1040,7 +1103,9 @@ mod validate {
     /// Validates that for any successful call to [`Arena::grow_zeroed`]:
     ///
     /// - Bytes which were part of the previous allocated block of memory are left untouched.
-    /// - Bytes which are after the previously allocated block of memory are zeroed.
+    /// - Leftover bytes after the previously allocated block of memory are zeroed.
+    ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
     /// # Kani
     ///
@@ -1052,8 +1117,8 @@ mod validate {
     #[cfg_attr(kani, kani::unwind(257))]
     fn prove_grow_zeroed_invariants() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
@@ -1062,31 +1127,48 @@ mod validate {
                 (
                     reserved,
                     allocate,
-                    bolero::produce::<usize>().with().bounds(allocate..MAX_SIZE),
+                    bolero::produce::<usize>()
+                        .with()
+                        .bounds(allocate..=MAX_SIZE),
                 )
             })
             .cloned()
             .for_each(|(reserved, allocate, grow)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
-                let zeroed: [u8; MAX_SIZE] = [0; MAX_SIZE];
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
-                if let Ok(layout_1) = std::alloc::Layout::array::<u8>(allocate)
-                    && let Ok(ptr_1) = arena.allocate(layout_1)
-                    && let Ok(layout_2) = std::alloc::Layout::array::<u8>(grow)
-                    && let Ok(ptr_2) =
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                        // and `layout_2` >= `layout_1`
-                        unsafe { arena.grow_zeroed(ptr_1.cast::<u8>(), layout_1, layout_2) }
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
+                    && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
                 {
-                    // SAFETY: `ptr_2` is allocated by `grow_zeroed` using `grow`, which is proven
-                    // to allocate a valid available block of memory in the tests above.
-                    let slice = unsafe {
-                        std::slice::from_raw_parts(ptr_2.as_ptr().cast::<u8>(), ptr_2.len())
+                    // SAFETY: it is proven in the tests above that `ptr_1` is properly aligned to T
+                    // and that it points to a region of memory which is valid for
+                    // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
+                    // from `ONES`.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
                     };
 
-                    assert_eq!(&slice[..allocate], &backing[..allocate]);
-                    assert_eq!(&slice[allocate..], &zeroed[allocate..grow]);
+                    let head = arena.head.get();
+
+                    if let Ok(layout_2) = std::alloc::Layout::array::<T>(grow)
+                        && let Ok(ptr_2) =
+                            // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
+                            // where `layout_2` >= `layout_1`
+                            unsafe {
+                                arena.grow_zeroed(ptr_1.cast::<u8>(), layout_1, layout_2)
+                            }
+                    {
+                        // SAFETY: `ptr_2` is allocated by `grow_zeroed` using `grow`, which is proven
+                        // to allocate a valid available block of memory in the tests above.
+                        let slice =
+                            unsafe { std::slice::from_raw_parts(ptr_2.as_ptr().cast::<T>(), grow) };
+
+                        assert_eq!(&slice[..allocate], &ONES[..allocate]);
+                        assert_eq!(&slice[allocate..], &ZEROES[allocate..grow]);
+                    } else {
+                        // Failed growth (zeroed) should not mutate the arena
+                        assert_eq!(arena.head.get(), head);
+                    }
                 }
             });
     }
@@ -1099,6 +1181,8 @@ mod validate {
     /// - The block of memory returned was shrunk in-place.
     /// - Deallocating the same block of memory leaves the arena empty.
     ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
+    ///
     /// # Kani
     ///
     /// ```bash
@@ -1108,8 +1192,8 @@ mod validate {
     #[cfg_attr(kani, kani::proof)]
     fn prove_shrink_invariants_in_place() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
@@ -1118,33 +1202,40 @@ mod validate {
                 (
                     reserved,
                     allocate,
-                    bolero::produce::<usize>().with().bounds(..allocate),
+                    bolero::produce::<usize>().with().bounds(..=allocate),
                 )
             })
             .cloned()
             .for_each(|(reserved, allocate, shrink)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
-                if let Ok(layout_1) = std::alloc::Layout::array::<u32>(allocate)
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
-                    && let Ok(layout_2) = std::alloc::Layout::array::<u32>(shrink)
-                    && let Ok(ptr_2) =
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                        // and `layout_3` <= `layout_1`
-                        unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_2) }
                 {
-                    assert!(ptr_2.cast::<u32>().is_aligned());
-                    assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
-                    assert_eq!(ptr_2.len(), shrink * std::mem::size_of::<u32>());
+                    let head = arena.head.get();
 
-                    // shrink in-place
-                    assert_eq!(ptr_2.addr(), ptr_1.addr());
+                    if let Ok(layout_2) = std::alloc::Layout::array::<T>(shrink)
+                        && let Ok(ptr_2) =
+                            // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
+                            // and `layout_2` <= `layout_1`
+                            unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_2) }
+                    {
+                        assert!(ptr_2.cast::<T>().is_aligned());
+                        assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
+                        assert_eq!(ptr_2.len(), shrink * std::mem::size_of::<T>());
 
-                    // SAFETY: `ptr_2` was previously allocated through `arena` using `layout`.
-                    unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_1) };
+                        // shrink in-place
+                        assert_eq!(ptr_2.addr(), ptr_1.addr());
 
-                    assert!(arena.is_empty());
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+
+                        assert!(arena.is_empty());
+                    } else {
+                        // Failed shrinking at the head should not mutate the arena
+                        assert_eq!(arena.head.get(), head);
+                    }
                 }
             });
     }
@@ -1155,8 +1246,11 @@ mod validate {
     /// - The resulting pointer is correctly aligned.
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
-    /// - The block of memory returned could not be shrunk in-place.
+    /// - The block of memory returned is not shrunk in-place.
+    /// - Leftover bytes from the previous block of memory are correctly copied over.
     /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
+    ///
+    /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
     /// # Kani
     ///
@@ -1165,10 +1259,11 @@ mod validate {
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
+    #[cfg_attr(kani, kani::unwind(257))]
     fn prove_shrink_invariants_fallback() {
         let generator = (
-            bolero::produce::<usize>().with().bounds(1..MAX_SIZE),
-            bolero::produce::<usize>().with().bounds(..MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
         );
 
         bolero::check!()
@@ -1177,41 +1272,71 @@ mod validate {
                 (
                     reserved,
                     allocate,
-                    bolero::produce::<usize>().with().bounds(..allocate),
+                    bolero::produce::<usize>().with().bounds(..=allocate),
                 )
             })
             .cloned()
             .for_each(|(reserved, allocate, shrink)| {
-                let mut backing: [u8; MAX_SIZE] = std::array::from_fn(|i| i as u8);
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
-                if let Ok(layout_1) = std::alloc::Layout::array::<u32>(allocate)
-                    && let Ok(ptr_1) = arena.allocate(layout_1)
-                    && let Ok(layout_2) = std::alloc::Layout::array::<u32>(allocate)
-                    && let Ok(ptr_2) = arena.allocate(layout_2)
-                    && let Ok(layout_3) = std::alloc::Layout::array::<u32>(shrink)
-                    && let Ok(ptr_3) =
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                        // and `layout_3` M= `layout_1`
-                        unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_3) }
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
+                    && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
+                    && let Ok(layout_2) = std::alloc::Layout::array::<T>(allocate)
+                    && let Ok(ptr_2) = arena.allocate(layout_2).map(std::ptr::NonNull::cast::<T>)
                 {
-                    assert!(ptr_3.cast::<u32>().is_aligned());
-                    assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
-                    assert_eq!(ptr_3.len(), shrink * std::mem::size_of::<u32>());
+                    // SAFETY: it is proven in the tests above that `ptr_1` is properly aligned to T
+                    // and that it points to a region of memory which is valid for
+                    // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
+                    // from `ONES`.
+                    unsafe {
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
+                    };
 
-                    // cannot shrink in-place: ptr_1 was not at the head of the arena at the time
-                    // shrink was called
-                    assert_ne!(ptr_3.addr(), ptr_1.addr());
+                    let head = arena.head.get();
 
-                    // SAFETY: `ptr_3` was previously allocated through `arena` using `layout`.
-                    unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_1) };
+                    if let Ok(layout_3) = std::alloc::Layout::array::<T>(shrink)
+                        && let Ok(ptr_3) =
+                            // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
+                            // and `layout_3` <= `layout_1`
+                            unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_3) }
+                    {
+                        // Collections will typically free ptr_1 right after reallocation. This
+                        // clashes with the arena's stacked design and makes it so that portion of
+                        // memory cannot be reclaimed.
+                        //
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
 
-                    // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_1`.
-                    unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_1) };
+                        assert!(ptr_3.cast::<T>().is_aligned());
+                        assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
+                        assert_eq!(ptr_3.len(), shrink * std::mem::size_of::<T>());
 
-                    // `ptr_1` could not be shrunk in-place which left memory dangling in the arena,
-                    // causing a leak.
-                    assert!(!arena.is_empty());
+                        // cannot shrink in-place: ptr_1 was not at the head of the arena at the time
+                        // shrink was called
+                        assert_ne!(ptr_3.addr(), ptr_1.addr());
+
+                        // SAFETY: `ptr_3` is allocated by `shrink`, which is proven in the tests
+                        // above to allocate a valid block of memory over `shrink` bytes.
+                        let slice = unsafe {
+                            std::slice::from_raw_parts(ptr_3.as_ptr().cast::<T>(), shrink)
+                        };
+
+                        assert_eq!(&slice[..shrink], &ONES[..shrink]);
+
+                        // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
+                        unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
+
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+
+                        // `ptr_1` could not be shrunk in-place which left memory dangling in the
+                        // arena after it was freed, causing a leak.
+                        assert!(!arena.is_empty());
+                    } else {
+                        // Failed shrinking which isn't at the head should not mutate the arena
+                        assert_eq!(arena.head.get(), head);
+                    }
                 }
             });
     }
