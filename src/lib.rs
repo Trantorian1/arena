@@ -864,6 +864,14 @@ mod test {
     }
 }
 
+/// A set of formal proofs, used to validate certain `unsafe` guarantees of [`Arena`].
+///
+/// If you are unfamiliar with formal proving in Rust, the [`kani book`] is a good starting point.
+/// These tests also rely on [`bolero`] as the translation layer between `kani` and other harnesses.
+/// You can read more about it in the [`bolero book`].
+///
+/// [`kani book`]: https://model-checking.github.io/kani/
+/// [`bolero boo`]: https://camshaft.github.io/bolero/
 #[cfg(test)]
 mod validate {
     use super::*;
