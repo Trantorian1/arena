@@ -362,7 +362,7 @@ unsafe impl std::alloc::Allocator for Arena {
                 .cast::<u8>()
                 .add(old_layout.size())
                 .as_ptr()
-                .write_bytes(0, ptr_new.len() - old_layout.size());
+                .write_bytes(0, new_layout.size() - old_layout.size());
         };
 
         Ok(ptr_new)
@@ -450,7 +450,7 @@ impl Drop for Arena {
     fn drop(&mut self) {
         if !self.new_in {
             // SAFETY: we only drop the backing memory once, and only if it has actually been
-            // allocated by `region` (`self.next_in == false`)
+            // allocated by `region` (`self.new_in == false`)
             unsafe { std::mem::ManuallyDrop::drop(&mut self.alloc) };
         }
     }
@@ -896,7 +896,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_allocate_invariants
+    /// cargo kani --tests --harness prove_allocate_invariants
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -952,7 +952,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_head_chain_invariants
+    /// cargo kani --tests --harness prove_head_chain_invariants_allocate
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -999,7 +999,7 @@ mod validate {
                         assert_eq!(arena.head_prev(), head_1);
                     }
                 }
-            })
+            });
     }
 
     /// Validates that for any successful call to [`Arena::grow`] which is at the head of the arena:
@@ -1008,6 +1008,7 @@ mod validate {
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
     /// - The block of memory returned was grown in-place.
+    /// - The top bytes of the arena still point to the previous head.
     /// - Deallocating the same block of memory leaves the arena empty.
     ///
     /// And that any unsuccessful call leaves the state of the arena unchanged.
@@ -1015,7 +1016,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_grow_invariants_in_place
+    /// cargo kani --tests --harness prove_grow_invariants_in_place
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -1038,13 +1039,14 @@ mod validate {
             .for_each(|(reserved, allocate, grow)| {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
+                let head_1 = arena.head.get();
 
                 assert!(arena.is_empty());
 
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
                 {
-                    let head = arena.head.get();
+                    let head_2 = arena.head.get();
 
                     if let Ok(layout_2) = std::alloc::Layout::array::<T>(grow)
                         // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
@@ -1055,14 +1057,20 @@ mod validate {
                         assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
                         assert_eq!(ptr_2.len(), grow * std::mem::size_of::<T>());
 
-                        // grow in-place
+                        // Grow in-place.
                         assert_eq!(ptr_2.addr(), ptr_1.addr());
+
+                        // Top bytes of the arena still point to the previous head.
+                        assert_eq!(arena.head_prev(), head_1);
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
                         // Failed growth which is at the head should not mutate the arena
-                        assert_eq!(arena.head.get(), head);
+                        assert_eq!(arena.head.get(), head_2);
+
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
                     }
                 }
 
@@ -1077,6 +1085,7 @@ mod validate {
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
     /// - The block of memory returned is not grown in-place.
+    /// - The top bytes of the arena point to the previous head.
     /// - Leftover bytes from the previous block of memory are correctly copied over.
     /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
     ///
@@ -1085,7 +1094,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_grow_invariants_fallback
+    /// cargo kani --tests --harness prove_grow_invariants_fallback
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -1124,23 +1133,16 @@ mod validate {
                     // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
                     // from `ONES`.
                     unsafe {
-                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate);
                     };
 
-                    let head = arena.head.get();
+                    let head_2 = arena.head.get();
 
                     if let Ok(layout_3) = std::alloc::Layout::array::<T>(grow)
-                    // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                    // and `layout_3` >= `layout_1`
-                    && let Ok(ptr_3) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_3) }
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
+                        // and `layout_3` >= `layout_1`
+                        && let Ok(ptr_3) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_3) }
                     {
-                        // Collections will typically free ptr_1 right after reallocation. This
-                        // clashes with the arena's stacked design and makes it so that portion of
-                        // memory cannot be reclaimed.
-                        //
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
-                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
-
                         assert!(ptr_3.cast::<T>().is_aligned());
                         assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
                         assert_eq!(ptr_3.len(), grow * std::mem::size_of::<T>());
@@ -1157,6 +1159,9 @@ mod validate {
 
                         assert_eq!(&slice[..allocate], &ONES[..allocate]);
 
+                        // Top bytes of the arena point to the previous head.
+                        assert_eq!(arena.head_prev(), head_2);
+
                         // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
                         unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
 
@@ -1164,11 +1169,11 @@ mod validate {
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
 
                         // `ptr_1` could not be grown in-place which left memory dangling in the
-                        // arena after it was freed, causing a leak.
+                        // arena, causing a leak.
                         assert!(!arena.is_empty());
                     } else {
                         // Failed growth which isn't at the head should not mutate the arena
-                        assert_eq!(arena.head.get(), head);
+                        assert_eq!(arena.head.get(), head_2);
                     }
                 }
             });
@@ -1184,7 +1189,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_grow_zeroed_invariants
+    /// cargo kani --tests --harness prove_grow_zeroed_invariants
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -1221,7 +1226,7 @@ mod validate {
                     // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
                     // from `ONES`.
                     unsafe {
-                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate);
                     };
 
                     let head = arena.head.get();
@@ -1241,9 +1246,15 @@ mod validate {
 
                         assert_eq!(&slice[..allocate], &ONES[..allocate]);
                         assert_eq!(&slice[allocate..], &ZEROES[allocate..grow]);
+
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
                         // Failed growth (zeroed) should not mutate the arena
                         assert_eq!(arena.head.get(), head);
+
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
                     }
                 }
 
@@ -1257,6 +1268,7 @@ mod validate {
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
     /// - The block of memory returned was shrunk in-place.
+    /// - The top bytes of the arena still point to the previous head.
     /// - Deallocating the same block of memory leaves the arena empty.
     ///
     /// And that any unsuccessful call leaves the state of the arena unchanged.
@@ -1264,7 +1276,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_shrink_invariants_in_place
+    /// cargo kani --tests --harness prove_shrink_invariants_in_place
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -1287,13 +1299,14 @@ mod validate {
             .for_each(|(reserved, allocate, shrink)| {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
+                let head_1 = arena.head.get();
 
                 assert!(arena.is_empty());
 
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
                 {
-                    let head = arena.head.get();
+                    let head_2 = arena.head.get();
 
                     if let Ok(layout_2) = std::alloc::Layout::array::<T>(shrink)
                         && let Ok(ptr_2) =
@@ -1308,11 +1321,14 @@ mod validate {
                         // shrink in-place
                         assert_eq!(ptr_2.addr(), ptr_1.addr());
 
+                        // Top bytes of the arena still point to the previous head.
+                        assert_eq!(arena.head_prev(), head_1);
+
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
                         // Failed shrinking at the head should not mutate the arena
-                        assert_eq!(arena.head.get(), head);
+                        assert_eq!(arena.head.get(), head_2);
                     }
                 }
 
@@ -1327,6 +1343,7 @@ mod validate {
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
     /// - The block of memory returned is not shrunk in-place.
+    /// - The top bytes of the arena point to the previous head.
     /// - Leftover bytes from the previous block of memory are correctly copied over.
     /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
     ///
@@ -1335,7 +1352,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests -Z c-ffi --harness prove_shrink_invariants_fallback
+    /// cargo kani --tests --harness prove_shrink_invariants_fallback
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -1372,10 +1389,10 @@ mod validate {
                     // `allocate * size_of::<T>` bytes, which is exactly the number of bytes read
                     // from `ONES`.
                     unsafe {
-                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate)
+                        std::ptr::copy_nonoverlapping(ONES.as_ptr(), ptr_1.as_ptr(), allocate);
                     };
 
-                    let head = arena.head.get();
+                    let head_2 = arena.head.get();
 
                     if let Ok(layout_3) = std::alloc::Layout::array::<T>(shrink)
                         && let Ok(ptr_3) =
@@ -1406,6 +1423,9 @@ mod validate {
 
                         assert_eq!(&slice[..shrink], &ONES[..shrink]);
 
+                        // Top bytes of the arena point to the previous head
+                        assert_eq!(arena.head_prev(), head_2);
+
                         // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
                         unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
 
@@ -1417,7 +1437,7 @@ mod validate {
                         assert!(!arena.is_empty());
                     } else {
                         // Failed shrinking which isn't at the head should not mutate the arena
-                        assert_eq!(arena.head.get(), head);
+                        assert_eq!(arena.head.get(), head_2);
                     }
                 }
             });
