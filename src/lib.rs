@@ -914,6 +914,8 @@ mod validate {
                 let arena = Arena::new_in(&mut backing[..reserved]);
                 let head = arena.head.get();
 
+                assert!(arena.is_empty());
+
                 if let Ok(layout) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr) = arena.allocate(layout)
                 {
@@ -923,13 +925,81 @@ mod validate {
 
                     // SAFETY: `ptr` was previously allocated through `arena` using `layout`.
                     unsafe { arena.deallocate(ptr.cast::<u8>(), layout) };
-
-                    assert!(arena.is_empty());
                 } else {
                     // Failed allocations should not mutate the arena
                     assert_eq!(arena.head.get(), head);
                 }
+
+                assert!(arena.is_empty());
             });
+    }
+
+    /// Validate that the following properties always hold at the head of the arena:
+    ///
+    /// - For any successful call to [`Arena::allocate`], the top bytes of the arena point to the
+    ///   address of the previous head of the arena.
+    ///
+    /// - For any successful call to [`Arena::deallocate`] which is made at the head of the arena,
+    ///   the top bytes of the arena point to the address of the previous head, prior to the
+    ///   now-deallocated region of memory.
+    ///
+    /// - For any successful call to [`Arena::deallocate`] which is NOT made at the head of the
+    ///   arena, the address the top bytes of the arena point to remains unchanged.
+    ///
+    /// Validate that for any successful call to [`Arena::deallocate`] which isn't at the head of
+    /// the arena:
+    ///
+    /// # Kani
+    ///
+    /// ```bash
+    /// cargo kani --tests -Z c-ffi --harness prove_head_chain_invariants
+    /// ```
+    #[test]
+    #[cfg_attr(kani, kani::proof)]
+    fn prove_head_chain_invariants() {
+        let generator = (
+            bolero::produce::<usize>().with().bounds(1..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
+            bolero::produce::<usize>().with().bounds(..=MAX_SIZE),
+        );
+
+        bolero::check!()
+            .with_generator(generator)
+            .cloned()
+            .for_each(|(reserved, alloc_1, alloc_2)| {
+                let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
+                let arena = Arena::new_in(&mut backing[..reserved]);
+                let head_1 = arena.head.get();
+
+                assert!(arena.is_empty());
+
+                if let Ok(layout_1) = std::alloc::Layout::array::<T>(alloc_1)
+                    && let Ok(ptr_1) = arena.allocate(layout_1)
+                {
+                    // The top bytes of the arena point to the previous arena head.
+                    assert_eq!(arena.head_prev(), head_1);
+                    let head_2 = arena.head.get();
+
+                    if let Ok(layout_2) = std::alloc::Layout::array::<T>(alloc_2)
+                        && let Ok(ptr_2) = arena.allocate(layout_2)
+                    {
+                        // New allocations update the chain
+                        assert_eq!(arena.head_prev(), head_2);
+
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
+
+                        // Deallocating before the head does not update the chain
+                        assert_eq!(arena.head_prev(), head_2);
+
+                        // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
+                        unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
+
+                        // Deallocating at the head pops back the chain.
+                        assert_eq!(arena.head_prev(), head_1);
+                    }
+                }
+            })
     }
 
     /// Validates that for any successful call to [`Arena::grow`] which is at the head of the arena:
@@ -969,6 +1039,8 @@ mod validate {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
+                assert!(arena.is_empty());
+
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
                 {
@@ -988,13 +1060,13 @@ mod validate {
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
-
-                        assert!(arena.is_empty());
                     } else {
                         // Failed growth which is at the head should not mutate the arena
                         assert_eq!(arena.head.get(), head);
                     }
                 }
+
+                assert!(arena.is_empty());
             });
     }
 
@@ -1039,6 +1111,8 @@ mod validate {
             .for_each(|(reserved, allocate, grow)| {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
+
+                assert!(arena.is_empty());
 
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
@@ -1137,6 +1211,8 @@ mod validate {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
+                assert!(arena.is_empty());
+
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
                 {
@@ -1170,6 +1246,8 @@ mod validate {
                         assert_eq!(arena.head.get(), head);
                     }
                 }
+
+                assert!(arena.is_empty());
             });
     }
 
@@ -1210,6 +1288,8 @@ mod validate {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
 
+                assert!(arena.is_empty());
+
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
                 {
@@ -1230,13 +1310,13 @@ mod validate {
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
-
-                        assert!(arena.is_empty());
                     } else {
                         // Failed shrinking at the head should not mutate the arena
                         assert_eq!(arena.head.get(), head);
                     }
                 }
+
+                assert!(arena.is_empty());
             });
     }
 
@@ -1279,6 +1359,8 @@ mod validate {
             .for_each(|(reserved, allocate, shrink)| {
                 let mut backing: [u8; MAX_SIZE] = [2; MAX_SIZE];
                 let arena = Arena::new_in(&mut backing[..reserved]);
+
+                assert!(arena.is_empty());
 
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr_1) = arena.allocate(layout_1).map(std::ptr::NonNull::cast::<T>)
