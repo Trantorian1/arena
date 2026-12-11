@@ -362,7 +362,7 @@ unsafe impl std::alloc::Allocator for Arena {
                 .cast::<u8>()
                 .add(old_layout.size())
                 .as_ptr()
-                .write_bytes(0, new_layout.size() - old_layout.size());
+                .write_bytes(0, ptr_new.len() - old_layout.size());
         };
 
         Ok(ptr_new)
@@ -957,7 +957,7 @@ mod validate {
     /// # Kani
     ///
     /// ```bash
-    /// cargo kani --tests --harness prove_head_chain_invariants_allocate
+    /// cargo kani --tests --harness prove_head_chain_invariants
     /// ```
     #[test]
     #[cfg_attr(kani, kani::proof)]
@@ -991,7 +991,7 @@ mod validate {
                         // PROOF: subsequent allocations keep updating the top bytes.
                         assert_eq!(arena.head_prev(), head_2);
 
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_2`.
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
                         unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
 
                         // PROOF: deallocating before the head does not update the chain
@@ -1155,7 +1155,7 @@ mod validate {
                         // and `layout_3` >= `layout_1`
                         && let Ok(ptr_3) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_3) }
                     {
-                        // PROOF: the resulting pointer is correctly aligned. 
+                        // PROOF: the resulting pointer is correctly aligned.
                         assert!(ptr_3.cast::<T>().is_aligned());
 
                         // PROOF: the resulting pointer is within the bounds of the arena.
@@ -1274,7 +1274,7 @@ mod validate {
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
-                        // Failed growth (zeroed) should not mutate the arena
+                        // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head);
 
                         // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
@@ -1359,6 +1359,9 @@ mod validate {
                     } else {
                         // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head_2);
+
+                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
+                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
                     }
                 }
 
@@ -1431,13 +1434,6 @@ mod validate {
                             // `layout_1`, and `layout_3` <= `layout_1`
                             unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_3) }
                     {
-                        // Collections will typically free ptr_1 right after reallocation. This
-                        // clashes with the arena's stacked design and makes it so that portion of
-                        // memory cannot be reclaimed.
-                        //
-                        // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
-                        unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
-
                         // PROOF: the resulting pointer is correctly aligned.
                         assert!(ptr_3.cast::<T>().is_aligned());
 
