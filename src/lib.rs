@@ -919,17 +919,23 @@ mod validate {
                 if let Ok(layout) = std::alloc::Layout::array::<T>(allocate)
                     && let Ok(ptr) = arena.allocate(layout)
                 {
+                    // PROOF: the resulting pointer is correctly aligned.
                     assert!(ptr.cast::<T>().is_aligned());
+
+                    // PROOF: the resulting pointer is within the bounds of the arena.
                     assert!(arena.alloc.as_range().contains(&ptr.addr().get()));
+
+                    // PROOF: the block of memory referenced matches the size of the layout requested.
                     assert_eq!(ptr.len(), allocate * std::mem::size_of::<T>());
 
                     // SAFETY: `ptr` was previously allocated through `arena` using `layout`.
                     unsafe { arena.deallocate(ptr.cast::<u8>(), layout) };
                 } else {
-                    // Failed allocations should not mutate the arena
+                    // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                     assert_eq!(arena.head.get(), head);
                 }
 
+                // PROOF: deallocating the same block of memory leaves the arena empty.
                 assert!(arena.is_empty());
             });
     }
@@ -939,15 +945,14 @@ mod validate {
     /// - For any successful call to [`Arena::allocate`], the top bytes of the arena point to the
     ///   address of the previous head of the arena.
     ///
-    /// - For any successful call to [`Arena::deallocate`] which is made at the head of the arena,
-    ///   the top bytes of the arena point to the address of the previous head, prior to the
-    ///   now-deallocated region of memory.
+    /// - Subsequent calls to [`Arena::allocate`] keep updating the top bytes.
     ///
     /// - For any successful call to [`Arena::deallocate`] which is NOT made at the head of the
     ///   arena, the address the top bytes of the arena point to remains unchanged.
     ///
-    /// Validate that for any successful call to [`Arena::deallocate`] which isn't at the head of
-    /// the arena:
+    /// - For any successful call to [`Arena::deallocate`] which is made at the head of the arena,
+    ///   the top bytes of the arena point to the address of the previous head, prior to the
+    ///   now-deallocated region of memory.
     ///
     /// # Kani
     ///
@@ -976,26 +981,26 @@ mod validate {
                 if let Ok(layout_1) = std::alloc::Layout::array::<T>(alloc_1)
                     && let Ok(ptr_1) = arena.allocate(layout_1)
                 {
-                    // The top bytes of the arena point to the previous arena head.
+                    // PROOF: the top bytes of the arena point to the previous arena head.
                     assert_eq!(arena.head_prev(), head_1);
                     let head_2 = arena.head.get();
 
                     if let Ok(layout_2) = std::alloc::Layout::array::<T>(alloc_2)
                         && let Ok(ptr_2) = arena.allocate(layout_2)
                     {
-                        // New allocations update the chain
+                        // PROOF: subsequent allocations keep updating the top bytes.
                         assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
 
-                        // Deallocating before the head does not update the chain
+                        // PROOF: deallocating before the head does not update the chain
                         assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
 
-                        // Deallocating at the head pops back the chain.
+                        // PROOF: deallocating at the head pops back the chain.
                         assert_eq!(arena.head_prev(), head_1);
                     }
                 }
@@ -1053,20 +1058,26 @@ mod validate {
                         // and `layout_2` >= `layout_1`
                         && let Ok(ptr_2) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_2) }
                     {
+                        // PROOF: the resulting pointer is correctly aligned.
                         assert!(ptr_2.cast::<T>().is_aligned());
+
+                        // PROOF: the resulting pointer is within the bounds of the arena.
                         assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
+
+                        // PROOF: the block of memory returned matches the size of the layout
+                        // requested.
                         assert_eq!(ptr_2.len(), grow * std::mem::size_of::<T>());
 
-                        // Grow in-place.
+                        // PROOF: the block of memory returned was grown in-place.
                         assert_eq!(ptr_2.addr(), ptr_1.addr());
 
-                        // Top bytes of the arena still point to the previous head.
+                        // PROOF: the top bytes of the arena still point to the previous head.
                         assert_eq!(arena.head_prev(), head_1);
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
-                        // Failed growth which is at the head should not mutate the arena
+                        // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head_2);
 
                         // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
@@ -1074,6 +1085,7 @@ mod validate {
                     }
                 }
 
+                // PROOF: deallocating the same block of memory leaves the arena empty.
                 assert!(arena.is_empty());
             });
     }
@@ -1084,10 +1096,10 @@ mod validate {
     /// - The resulting pointer is correctly aligned.
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
-    /// - The block of memory returned is not grown in-place.
+    /// - The block of memory returned was not grown in-place.
     /// - The top bytes of the arena point to the previous head.
     /// - Leftover bytes from the previous block of memory are correctly copied over.
-    /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
+    /// - Deallocating all remaining valid blocks of memory does not free the rest of the arena.
     ///
     /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
@@ -1143,13 +1155,21 @@ mod validate {
                         // and `layout_3` >= `layout_1`
                         && let Ok(ptr_3) = unsafe { arena.grow(ptr_1.cast::<u8>(), layout_1, layout_3) }
                     {
+                        // PROOF: the resulting pointer is correctly aligned. 
                         assert!(ptr_3.cast::<T>().is_aligned());
+
+                        // PROOF: the resulting pointer is within the bounds of the arena.
                         assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
+
+                        // PROOF: the block of memory returned matches the size of the layout
+                        // requested.
                         assert_eq!(ptr_3.len(), grow * std::mem::size_of::<T>());
 
-                        // cannot grow in-place: ptr_1 was not at the head of the arena at the time
-                        // grow was called
+                        // PROOF: the block of memory returned was not grown in-place.
                         assert_ne!(ptr_3.addr(), ptr_1.addr());
+
+                        // PROOF: the top bytes of the arena point to the previous head.
+                        assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_3` is allocated by `grow`, which is proven in the tests
                         // above to allocate a valid block of memory over `grow` bytes, where
@@ -1157,10 +1177,9 @@ mod validate {
                         let slice =
                             unsafe { std::slice::from_raw_parts(ptr_3.as_ptr().cast::<T>(), grow) };
 
+                        // PROOF: leftover bytes from the previous block of memory are correctly
+                        // copied over.
                         assert_eq!(&slice[..allocate], &ONES[..allocate]);
-
-                        // Top bytes of the arena point to the previous head.
-                        assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
                         unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
@@ -1168,11 +1187,11 @@ mod validate {
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
 
-                        // `ptr_1` could not be grown in-place which left memory dangling in the
-                        // arena, causing a leak.
+                        // PROOF: deallocating all remaining valid blocks of memory does not free
+                        // the rest of the arena.
                         assert!(!arena.is_empty());
                     } else {
-                        // Failed growth which isn't at the head should not mutate the arena
+                        // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head_2);
                     }
                 }
@@ -1244,7 +1263,12 @@ mod validate {
                         let slice =
                             unsafe { std::slice::from_raw_parts(ptr_2.as_ptr().cast::<T>(), grow) };
 
+                        // PROOF: bytes which were part of the previous allocated block of memory
+                        // are left untouched.
                         assert_eq!(&slice[..allocate], &ONES[..allocate]);
+
+                        // PROOF: leftover bytes after the previously allocated block of memory are
+                        // zeroed.
                         assert_eq!(&slice[allocate..], &ZEROES[allocate..grow]);
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
@@ -1314,24 +1338,31 @@ mod validate {
                             // and `layout_2` <= `layout_1`
                             unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_2) }
                     {
+                        // PROOF: the resulting pointer is correctly aligned.
                         assert!(ptr_2.cast::<T>().is_aligned());
+
+                        // PROOF: the resulting pointer is within the bounds of the arena.
                         assert!(arena.alloc.as_range().contains(&ptr_2.addr().get()));
+
+                        // PROOF: the block of memory returned matches the size of the layout
+                        // requested.
                         assert_eq!(ptr_2.len(), shrink * std::mem::size_of::<T>());
 
-                        // shrink in-place
+                        // PROOF: the block of memory returned was shrunk in-place.
                         assert_eq!(ptr_2.addr(), ptr_1.addr());
 
-                        // Top bytes of the arena still point to the previous head.
+                        // PROOF: the top bytes of the arena still point to the previous head.
                         assert_eq!(arena.head_prev(), head_1);
 
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
                     } else {
-                        // Failed shrinking at the head should not mutate the arena
+                        // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head_2);
                     }
                 }
 
+                // PROOF: deallocating the same block of memory leaves the arena empty.
                 assert!(arena.is_empty());
             });
     }
@@ -1342,10 +1373,10 @@ mod validate {
     /// - The resulting pointer is correctly aligned.
     /// - The resulting pointer is within the bounds of the arena.
     /// - The block of memory returned matches the size of the layout requested.
-    /// - The block of memory returned is not shrunk in-place.
+    /// - The block of memory returned was not shrunk in-place.
     /// - The top bytes of the arena point to the previous head.
     /// - Leftover bytes from the previous block of memory are correctly copied over.
-    /// - Deallocating all remaining blocks of memory does not free the rest of the arena.
+    /// - Deallocating all remaining valid blocks of memory does not free the rest of the arena.
     ///
     /// And that any unsuccessful call leaves the state of the arena unchanged.
     ///
@@ -1396,8 +1427,8 @@ mod validate {
 
                     if let Ok(layout_3) = std::alloc::Layout::array::<T>(shrink)
                         && let Ok(ptr_3) =
-                            // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`,
-                            // and `layout_3` <= `layout_1`
+                            // SAFETY: `ptr_1` was previously allocated through `arena` using
+                            // `layout_1`, and `layout_3` <= `layout_1`
                             unsafe { arena.shrink(ptr_1.cast::<u8>(), layout_1, layout_3) }
                     {
                         // Collections will typically free ptr_1 right after reallocation. This
@@ -1407,13 +1438,21 @@ mod validate {
                         // SAFETY: `ptr_1` was previously allocated through `arena` using `layout_1`.
                         unsafe { arena.deallocate(ptr_1.cast::<u8>(), layout_1) };
 
+                        // PROOF: the resulting pointer is correctly aligned.
                         assert!(ptr_3.cast::<T>().is_aligned());
+
+                        // PROOF: the resulting pointer is within the bounds of the arena.
                         assert!(arena.alloc.as_range().contains(&ptr_3.addr().get()));
+
+                        // PROOF: the block of memory returned matches the size of the layout
+                        // requested.
                         assert_eq!(ptr_3.len(), shrink * std::mem::size_of::<T>());
 
-                        // cannot shrink in-place: ptr_1 was not at the head of the arena at the time
-                        // shrink was called
+                        // PROOF: the block of memory returned was not shrunk in-place.
                         assert_ne!(ptr_3.addr(), ptr_1.addr());
+
+                        // PROOF: the top bytes of the arena point to the previous head.
+                        assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_3` is allocated by `shrink`, which is proven in the tests
                         // above to allocate a valid block of memory over `shrink` bytes.
@@ -1421,10 +1460,9 @@ mod validate {
                             std::slice::from_raw_parts(ptr_3.as_ptr().cast::<T>(), shrink)
                         };
 
+                        // PROOF: leftover bytes from the previous block of memory are correctly
+                        // copied over.
                         assert_eq!(&slice[..shrink], &ONES[..shrink]);
-
-                        // Top bytes of the arena point to the previous head
-                        assert_eq!(arena.head_prev(), head_2);
 
                         // SAFETY: `ptr_3` was previously allocated through `arena` using `layout_3`.
                         unsafe { arena.deallocate(ptr_3.cast::<u8>(), layout_3) };
@@ -1432,11 +1470,11 @@ mod validate {
                         // SAFETY: `ptr_2` was previously allocated through `arena` using `layout_2`.
                         unsafe { arena.deallocate(ptr_2.cast::<u8>(), layout_2) };
 
-                        // `ptr_1` could not be shrunk in-place which left memory dangling in the
-                        // arena after it was freed, causing a leak.
+                        // PROOF: deallocating all remaining valid blocks of memory does not free
+                        // the rest of the arena.
                         assert!(!arena.is_empty());
                     } else {
-                        // Failed shrinking which isn't at the head should not mutate the arena
+                        // PROOF: any unsuccessful call leaves the state of the arena unchanged.
                         assert_eq!(arena.head.get(), head_2);
                     }
                 }
