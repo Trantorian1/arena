@@ -1,0 +1,34 @@
+---
+name: release
+
+# Manually triggered release cutter. The version to release is sourced from
+# the root Cargo.toml of the branch the workflow is dispatched on (main).
+on:
+  workflow_dispatch:
+
+jobs:
+  cut:
+    name: Cut release PR
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve and validate version
+        id: version
+        run: |
+          set -euo pipefail
+
+          # Robust TOML extraction using Python's stdlib parser instead of
+          # grepping the manifest.
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+
+          # Validate the extracted version is semver before it is used in
+          # branch, tag, and PR names further down.
+          if ! printf '%s' "${version}" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::version '${version}' from Cargo.toml is not valid semver"
+            exit 1
+          fi
+
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "Release version: ${version}"
