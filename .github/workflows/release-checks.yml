@@ -19,9 +19,35 @@ jobs:
   semver-checks:
     name: cargo semver-checks
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     steps:
-      - name: Placeholder
-        run: echo todo
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # Full history and tags so the previous release tag is available
+          # as the semver baseline.
+          fetch-depth: 0
+
+      - name: Install cargo-semver-checks
+        run: cargo install cargo-semver-checks --version 0.52.0 --locked
+
+      - name: Check release for semver regressions
+        run: |
+          set -euo pipefail
+
+          # Latest `v*` tag in version order; empty when nothing has been
+          # released yet.
+          prev_tag="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+
+          if [ -z "${prev_tag}" ]; then
+            # No baseline exists, so there is nothing to compare against.
+            # This is expected for the first release.
+            echo "No previous v* tag found; skipping semver-checks (no baseline - first release)."
+            exit 0
+          fi
+
+          echo "Comparing against baseline ${prev_tag}."
+          cargo semver-checks check-release --baseline-rev "${prev_tag}"
 
   kani:
     name: cargo kani
