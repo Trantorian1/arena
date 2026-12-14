@@ -6,6 +6,16 @@ name: release
 on:
   workflow_dispatch:
 
+# The cutter needs to push the release branch and open the release PR.
+permissions:
+  contents: write
+  pull-requests: write
+
+# Never cancel a release that is already in progress.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   cut:
     name: Cut release PR
