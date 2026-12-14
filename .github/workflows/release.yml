@@ -46,3 +46,21 @@ jobs:
 
           echo "version=${version}" >> "${GITHUB_OUTPUT}"
           echo "Release version: ${version}"
+
+      - name: Resolve previous release
+        id: prev
+        run: |
+          set -euo pipefail
+
+          # Latest `v*` tag in version order; empty when nothing has been
+          # released yet.
+          prev_tag="$(git tag -l 'v*' --sort=-v:refname | head -n 1)"
+          echo "prev_tag=${prev_tag}" >> "${GITHUB_OUTPUT}"
+
+          if [ -z "${prev_tag}" ]; then
+            # No previous tag: only allowed as the first-release path, which
+            # cuts an empty orphan branch (see "Create release branch").
+            echo "No previous release found; cutting the first release."
+          else
+            echo "Previous release: ${prev_tag}"
+          fi
