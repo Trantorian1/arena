@@ -22,9 +22,10 @@ jobs:
 
       - name: Install actionlint
         run: |
-          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | \
-          tar -xzO actionlint > actionlint-out && \
-          install -m 755 actionlint-out /usr/local/bin/actionlint
+          gh release download --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' v1.7.11
+          gh attestation verify -R rhysd/actionlint actionlint_1.7.11_linux_amd64.tar.gz
+          tar -xf actionlint_1.7.11_linux_amd64.tar.gz
+          install -m 755 actionlint /usr/local/bin/actionlint
 
       - name: Check workflow files
         run: |-
