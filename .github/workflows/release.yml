@@ -118,3 +118,23 @@ jobs:
           # has not been reviewed yet. The release PR below is opened with a
           # PAT instead so the release-PR checks do run.
           git push origin "release/${VERSION}"
+
+      - name: Open release PR
+        env:
+          # Release PRs must be opened with a PAT: events caused by the
+          # GITHUB_TOKEN never start workflow runs, so a PR opened with it
+          # would never trigger the tests, clippy, and release-checks
+          # workflows. The branch push above deliberately stays on the
+          # GITHUB_TOKEN so that pushing the fresh release branch does not
+          # trigger the publish workflow before review.
+          GH_TOKEN: ${{ secrets.RELEASE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+
+          gh pr create \
+            --base "release/${VERSION}" \
+            --head main \
+            --title "release(${VERSION})" \
+            --body "Cuts release v${VERSION}."
