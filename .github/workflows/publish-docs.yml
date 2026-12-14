@@ -19,11 +19,13 @@ jobs:
   build:
     name: cargo doc
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v7
 
       # Installs the toolchain pinned in rust-toolchain.toml
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Install taplo
         run: |
@@ -51,9 +53,11 @@ jobs:
     name: Deploy to GitHub Pages
     needs: build
     runs-on: ubuntu-latest
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+
     steps:
       - name: Deploy to GitHub Pages
         id: deployment

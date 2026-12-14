@@ -15,13 +15,14 @@ concurrency:
 jobs:
   docs:
     name: cargo doc
-
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v7
 
       # Installs the toolchain pinned in rust-toolchain.toml
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Run cargo doc
         run: RUSTDOCFLAGS="-D warnings" cargo doc

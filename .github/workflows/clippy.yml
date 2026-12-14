@@ -16,11 +16,13 @@ jobs:
   clippy:
     name: cargo clippy
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v7
 
       # Installs the toolchain pinned in rust-toolchain.toml
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
 
       - name: Run cargo clippy
         run: cargo clippy --tests -- -D warnings
