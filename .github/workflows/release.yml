@@ -64,3 +64,29 @@ jobs:
           else
             echo "Previous release: ${prev_tag}"
           fi
+
+      - name: Guard against invalid cuts
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+
+          # The version must differ from the previously released one,
+          # otherwise Cargo.toml on main has not been bumped.
+          if [ -n "${PREV_TAG}" ] && [ "${VERSION}" = "${PREV_TAG#v}" ]; then
+            echo "::error::version ${VERSION} was already released as ${PREV_TAG}; bump the version in Cargo.toml on main first"
+            exit 1
+          fi
+
+          # Neither the release branch nor the release tag may exist yet.
+          # A previous tag being absent is fine: that is the first-release
+          # path handled by "Create release branch" below.
+          if git ls-remote --exit-code --heads origin "refs/heads/release/${VERSION}" >/dev/null 2>&1; then
+            echo "::error::branch release/${VERSION} already exists"
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null 2>&1; then
+            echo "::error::tag v${VERSION} already exists"
+            exit 1
+          fi
