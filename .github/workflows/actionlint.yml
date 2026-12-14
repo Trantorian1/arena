@@ -1,0 +1,36 @@
+---
+name: actionlint
+
+on: pull_request
+
+# This workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs of this workflow on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install actionlint
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' v1.7.12
+          gh attestation verify -R rhysd/actionlint actionlint_1.7.12_linux_amd64.tar.gz
+          tar -xf actionlint_1.7.12_linux_amd64.tar.gz
+          install -m 755 actionlint /usr/local/bin/actionlint
+
+      - name: Check workflow files
+        run: |-
+          # shellcheck disable=SC2016
+          actionlint -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}}%0A```%0A{{replace $err.Snippet "\\n" "%0A"}}%0A```\n{{end}}'
+

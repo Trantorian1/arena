@@ -63,7 +63,7 @@ jobs:
         id: generate-token
         with:
           # GitHub App client ID secret name
-          client-id: ${{ secrets.APP_CLIENT_ID }}
+          app-id: ${{ secrets.APP_ID }}
           # GitHub App private key secret name
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
 
