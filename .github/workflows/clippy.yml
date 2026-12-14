@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   clippy:
-    name: cargo clippy --tests
+    name: cargo clippy
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
