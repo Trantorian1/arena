@@ -1,5 +1,5 @@
 [package]
-name = "arena"
+name = "arena_static"
 version = "1.0.0"
 edition = "2024"
 description = "Fixed-size arena bumb allocator"

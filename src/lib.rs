@@ -9,7 +9,7 @@
 //! # use allocator_api2::vec::Vec;
 //! # #[cfg(feature = "nightly")]
 //! # use std::vec::Vec;
-//! use arena::Arena;
+//! use arena_static::Arena;
 //!
 //! let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
 //! let mut vec = Vec::new_in(arena);
@@ -39,7 +39,7 @@ use std::alloc::AllocError;
 /// # use allocator_api2::vec::Vec;
 /// # #[cfg(feature = "nightly")]
 /// # use std::vec::Vec;
-/// use arena::Arena;
+/// use arena_static::Arena;
 ///
 /// let arena = Arena::new(4096).unwrap();
 /// let mut vec = Vec::new_in(&arena);
@@ -61,7 +61,7 @@ pub struct Heap;
 /// # use allocator_api2::vec::Vec;
 /// # #[cfg(feature = "nightly")]
 /// # use std::vec::Vec;
-/// use arena::Arena;
+/// use arena_static::Arena;
 ///
 /// let mut backing = [0; 4096];
 ///
@@ -129,7 +129,7 @@ mod sealed {
 /// # use allocator_api2::vec::Vec;
 /// # #[cfg(feature = "nightly")]
 /// # use std::vec::Vec;
-/// use arena::Arena;
+/// use arena_static::Arena;
 ///
 /// let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
 /// let mut vec = Vec::new_in(arena);
@@ -170,7 +170,7 @@ mod sealed {
 /// # use allocator_api2::vec::Vec;
 /// # #[cfg(feature = "nightly")]
 /// # use std::vec::Vec;
-/// use arena::Arena;
+/// use arena_static::Arena;
 ///
 /// let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
 /// let mut vec = Vec::with_capacity_in(8, arena);

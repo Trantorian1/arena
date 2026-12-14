@@ -6,7 +6,7 @@ use allocator_api2::vec::Vec;
 #[cfg(feature = "nightly")]
 use std::vec::Vec;
 
-use arena::Arena;
+use arena_static::Arena;
 
 #[test]
 fn main() {
