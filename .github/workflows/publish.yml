@@ -1,0 +1,36 @@
+---
+name: publish
+
+# Publishes a release once its PR has been merged into the release branch.
+# The merge push (done by a human, not by GITHUB_TOKEN) triggers this
+# workflow: tag the merged commit, create the GitHub Release, then publish
+# to crates.io behind the `crates-io` environment approval.
+on:
+  push:
+    branches: ['release/**']
+
+# The tag and GitHub Release need write access to contents; the OIDC token
+# exchange for trusted publishing needs id-token.
+permissions:
+  contents: write
+  id-token: write
+
+# Never cancel a publish that is already in progress.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tag-and-release:
+    name: Tag and GitHub Release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Placeholder
+        run: echo todo
+
+  publish:
+    name: Publish to crates.io
+    runs-on: ubuntu-latest
+    steps:
+      - name: Placeholder
+        run: echo todo
