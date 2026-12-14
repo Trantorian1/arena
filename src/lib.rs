@@ -1,8 +1,14 @@
+#![cfg_attr(feature = "nightly", feature(allocator_api))]
+
 //! Fixed-size arena bump allocator. Supports in-place growth and shrinking of collections.
 //!
 //! # Example
 //!
 //! ```rust
+//! # #[cfg(not(feature = "nightly"))]
+//! # use allocator_api2::vec::Vec;
+//! # #[cfg(feature = "nightly")]
+//! # use std::vec::Vec;
 //! use arena::Arena;
 //!
 //! let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
@@ -14,11 +20,25 @@
 //! vec.push('d');
 //! ```
 
+#[cfg(not(feature = "nightly"))]
+use allocator_api2::alloc::Allocator;
+#[cfg(feature = "nightly")]
+use std::alloc::Allocator;
+
+#[cfg(not(feature = "nightly"))]
+use allocator_api2::alloc::AllocError;
+#[cfg(feature = "nightly")]
+use std::alloc::AllocError;
+
 /// Heap-allocated [`Arena`]. This is the default allocation strategy.
 ///
 /// # Example
 ///
 /// ```rust
+/// # #[cfg(not(feature = "nightly"))]
+/// # use allocator_api2::vec::Vec;
+/// # #[cfg(feature = "nightly")]
+/// # use std::vec::Vec;
 /// use arena::Arena;
 ///
 /// let arena = Arena::new(4096).unwrap();
@@ -37,6 +57,10 @@ pub struct Heap;
 /// # Example
 ///
 /// ```rust
+/// # #[cfg(not(feature = "nightly"))]
+/// # use allocator_api2::vec::Vec;
+/// # #[cfg(feature = "nightly")]
+/// # use std::vec::Vec;
 /// use arena::Arena;
 ///
 /// let mut backing = [0; 4096];
@@ -101,6 +125,10 @@ mod sealed {
 /// would otherwise pollute the arena with copies of their contents on each subsequent growth.
 ///
 /// ```rust
+/// # #[cfg(not(feature = "nightly"))]
+/// # use allocator_api2::vec::Vec;
+/// # #[cfg(feature = "nightly")]
+/// # use std::vec::Vec;
 /// use arena::Arena;
 ///
 /// let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
@@ -138,6 +166,10 @@ mod sealed {
 /// shrunk is at the head of the arena.
 ///
 /// ```rust
+/// # #[cfg(not(feature = "nightly"))]
+/// # use allocator_api2::vec::Vec;
+/// # #[cfg(feature = "nightly")]
+/// # use std::vec::Vec;
 /// use arena::Arena;
 ///
 /// let arena = Arena::new(std::mem::size_of::<char>() * 4).unwrap();
@@ -278,11 +310,11 @@ impl Arena<Stack> {
 
 // SAFETY: Arena's memory is already allocated up-front and is checked for alignment and overflow
 // before being returned.
-unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
+unsafe impl<Mem: sealed::MemoryRegion> Allocator for Arena<Mem> {
     fn allocate(
         &self,
         layout_alloc: std::alloc::Layout,
-    ) -> Result<std::ptr::NonNull<[u8]>, std::alloc::AllocError> {
+    ) -> Result<std::ptr::NonNull<[u8]>, AllocError> {
         let cell = self.head.get();
         let ptr = cell.as_ptr();
         let head = ptr.addr();
@@ -302,7 +334,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
         } = Align::new(ptr, alloc_stop.addr().get(), layout_size)?;
 
         if !self.alloc.as_range().contains(&size_stop.addr().get()) {
-            return Err(std::alloc::AllocError);
+            return Err(AllocError);
         }
 
         // SAFETY: size_start is ensured to be aligned before the write and the above check
@@ -344,7 +376,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
         ptr_prev: std::ptr::NonNull<u8>,
         layout_old: std::alloc::Layout,
         layout_new: std::alloc::Layout,
-    ) -> Result<std::ptr::NonNull<[u8]>, std::alloc::AllocError> {
+    ) -> Result<std::ptr::NonNull<[u8]>, AllocError> {
         debug_assert!(self.alloc.as_range().contains(&ptr_prev.addr().get()));
 
         let len_old = layout_old.size();
@@ -369,7 +401,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
             debug_assert!(self.alloc.as_range().contains(&head));
 
             let Some(alloc_stop) = alloc_start.checked_add(len_new) else {
-                return Err(std::alloc::AllocError);
+                return Err(AllocError);
             };
 
             let Align {
@@ -378,7 +410,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
             } = Align::new(ptr, alloc_stop, std::alloc::Layout::new::<usize>())?;
 
             if !self.alloc.as_range().contains(&size_stop.addr().get()) {
-                return Err(std::alloc::AllocError);
+                return Err(AllocError);
             }
 
             // SAFETY: size_start is ensured to be aligned before the write and the above check
@@ -417,7 +449,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
         ptr: std::ptr::NonNull<u8>,
         old_layout: std::alloc::Layout,
         new_layout: std::alloc::Layout,
-    ) -> Result<std::ptr::NonNull<[u8]>, std::alloc::AllocError> {
+    ) -> Result<std::ptr::NonNull<[u8]>, AllocError> {
         // SAFETY: `grow_zeroed` has the same safety guarantees as `grow`.
         let ptr_new = unsafe { self.grow(ptr, old_layout, new_layout)? };
 
@@ -438,7 +470,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
         ptr_prev: std::ptr::NonNull<u8>,
         layout_old: std::alloc::Layout,
         layout_new: std::alloc::Layout,
-    ) -> Result<std::ptr::NonNull<[u8]>, std::alloc::AllocError> {
+    ) -> Result<std::ptr::NonNull<[u8]>, AllocError> {
         debug_assert!(self.alloc.as_range().contains(&ptr_prev.addr().get()));
 
         let len_old = layout_old.size();
@@ -470,7 +502,7 @@ unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
             } = Align::new(ptr, alloc_stop, layout_size)?;
 
             if !self.alloc.as_range().contains(&size_stop.addr().get()) {
-                return Err(std::alloc::AllocError);
+                return Err(AllocError);
             }
 
             // SAFETY: size_start is ensured to be aligned before the write and the above check
@@ -537,21 +569,17 @@ struct Align {
 }
 
 impl Align {
-    fn new(
-        ptr: *mut u8,
-        from: usize,
-        layout: std::alloc::Layout,
-    ) -> Result<Self, std::alloc::AllocError> {
+    fn new(ptr: *mut u8, from: usize, layout: std::alloc::Layout) -> Result<Self, AllocError> {
         let from_ptr = ptr.with_addr(from);
         let align = from_ptr.align_offset(layout.align());
         let len = layout.size();
 
         let Some(start) = from.checked_add(align) else {
-            return Err(std::alloc::AllocError);
+            return Err(AllocError);
         };
 
         let Some(stop) = start.checked_add(len) else {
-            return Err(std::alloc::AllocError);
+            return Err(AllocError);
         };
 
         debug_assert_ne!(start, 0);
@@ -570,9 +598,17 @@ impl Align {
 
 #[cfg(test)]
 mod test {
-    use std::alloc::Allocator as _;
-
     use super::*;
+
+    #[cfg(not(feature = "nightly"))]
+    use allocator_api2::vec::Vec;
+    #[cfg(feature = "nightly")]
+    use std::vec::Vec;
+
+    #[cfg(not(feature = "nightly"))]
+    use allocator_api2::boxed::Box;
+    #[cfg(feature = "nightly")]
+    use std::boxed::Box;
 
     /// Simple box alloc to make sure the arena doesn't contain any obvious mistakes.
     #[test]
@@ -942,8 +978,6 @@ mod test {
 #[cfg(test)]
 mod validate {
     use super::*;
-
-    use std::alloc::Allocator as _;
 
     // We use a type which is different from `u8` in our allocations so as to actually exercise
     // alignment paths. Importantly, with `u16` having a size in bites double that of `u8` and as we
