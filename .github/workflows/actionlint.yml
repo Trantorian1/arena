@@ -1,0 +1,31 @@
+---
+name: actionlint
+
+on: pull_request
+
+# This workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs of this workflow on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  actionlint:
+    name: actionlint
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install actionlint
+        run: |-
+          curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | \
+          gzip -d > actionlint && \
+          install -m 755 /usr/local/bin/actionlint
+
+      - name: Check workflow files
+        run: actionlint -color
+

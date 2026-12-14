@@ -51,6 +51,7 @@
             packages = with pkgs; [
               self'.formatter
 
+              actionlint
               cargo-bolero
               gcc
 
