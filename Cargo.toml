@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/Trantorian1/arena"
 keywords = ["allocator", "allocation", "arena", "bumb"]
 categories = ["Memory management", "Rust patterns"]
-rust-version = "1.100.0"
+rust-version = "1.88.0"
 
 # Kani
 
@@ -61,10 +61,15 @@ clone_on_ref_ptr = "warn"
 str_to_string = "warn"
 semicolon_if_nothing_returned = "warn"
 
+[features]
+default = []
+nightly = []
+
 # Deps
 
 [dependencies]
 region = "4.0.2"
+allocator-api2 = "0.4.0"
 
 [dev-dependencies]
 bolero = "0.13.4"

@@ -1,6 +1,11 @@
 #![allow(missing_docs)]
 #![allow(clippy::unwrap_used)]
 
+#[cfg(not(feature = "nightly"))]
+use allocator_api2::vec::Vec;
+#[cfg(feature = "nightly")]
+use std::vec::Vec;
+
 use arena::Arena;
 
 #[test]
