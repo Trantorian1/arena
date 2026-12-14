@@ -14,13 +14,72 @@
 //! vec.push('d');
 //! ```
 
+/// Heap-allocated [`Arena`]. This is the default allocation strategy.
+///
+/// # Example
+///
+/// ```rust
+/// use arena::Arena;
+///
+/// let arena = Arena::new(4096).unwrap();
+/// let mut vec = Vec::new_in(&arena);
+///
+/// vec.push('a');
+/// vec.push('b');
+/// vec.push('c');
+/// vec.push('d');
+/// ```
+#[derive(Debug)]
+pub struct Heap;
+
+/// Stack-allocated [`Arena`].
+///
+/// # Example
+///
+/// ```rust
+/// use arena::Arena;
+///
+/// let mut backing = [0; 4096];
+///
+/// let arena = Arena::new_in(&mut backing);
+/// let mut vec = Vec::new_in(&arena);
+///
+/// vec.push('a');
+/// vec.push('b');
+/// vec.push('c');
+/// vec.push('d');
+/// ```
+#[derive(Debug)]
+pub struct Stack;
+
+mod sealed {
+    pub(super) trait MemoryRegion {
+        fn should_drop() -> bool;
+    }
+
+    impl MemoryRegion for super::Heap {
+        fn should_drop() -> bool {
+            true
+        }
+    }
+
+    impl MemoryRegion for super::Stack {
+        fn should_drop() -> bool {
+            false
+        }
+    }
+}
+
 /// A fixed-size arena allocator.
 ///
 /// # Allocation strategy
 ///
-/// Allocation only takes place once at initialization by creating a fixed-size array of backing
-/// bytes which is then used by subsequent calls to [`allocate`]. Memory usage never grows at
-/// runtime, meaning allocation can fail if no space is left in the arena.
+/// The arena supports both heap-based allocation via [`Arena::new`] as well as stack-based
+/// allocation via [`Arena::new_in`].
+///
+/// Allocation only takes place at initialization by creating a fixed-size array of backing bytes
+/// which subsequent calls to [`allocate`] will reference. Memory usage never grows at runtime,
+/// meaning allocation can fail if no space is left in the arena.
 ///
 /// Each new segment returned by the allocator follows the pattern:
 ///
@@ -37,7 +96,7 @@
 ///
 /// # In-place growth
 ///
-/// As long as the memory block being extended is at the head of the arena, it will be grown
+/// As long as the block of memory being extended is at the head of the arena, it will be grown
 /// in-place instead of re-allocating. This is particularly useful for collections like `Vec`, which
 /// would otherwise pollute the arena with copies of their contents on each subsequent growth.
 ///
@@ -75,7 +134,7 @@
 ///
 /// # In-place shrinking
 ///
-/// Similarly to how growth is handled, shrinking will be done in-place if the memory block being
+/// Similarly to how growth is handled, shrinking is be done in-place if the block or memory being
 /// shrunk is at the head of the arena.
 ///
 /// ```rust
@@ -107,71 +166,15 @@
 /// ```
 ///
 /// [`allocate`]: std::alloc::Allocator::allocate
-pub struct Arena {
+#[allow(private_bounds)]
+pub struct Arena<Mem: sealed::MemoryRegion = Heap> {
     alloc: std::mem::ManuallyDrop<region::Allocation>,
     head: std::cell::Cell<std::ptr::NonNull<u8>>,
-    new_in: bool,
+    _phantom: std::marker::PhantomData<Mem>,
 }
 
-impl Arena {
-    /// Tries to initialize a new arena, allocating _at least_ `size` bytes of space.
-    ///
-    /// # Allocation
-    ///
-    /// The amount of bytes allocated is rounded up to the nearest multiple of the OS' page size.
-    ///
-    /// # Errors
-    ///
-    /// If the allocation fails.
-    ///
-    /// # Panics
-    ///
-    /// If `size` is 0.
-    pub fn new(size: usize) -> Result<Self, std::io::Error> {
-        assert_ne!(size, 0);
-
-        let alloc = match region::alloc(size, region::Protection::READ_WRITE) {
-            Ok(alloc) => alloc,
-            Err(err) => return Err(err.into_io_error()),
-        };
-
-        Ok(Self::with_alloc(alloc, false))
-    }
-
-    /// Creates a new arena from a manually provided backing slice of memory.
-    ///
-    /// # Allocation
-    ///
-    /// This method does not allocate and can be used to initialize the arena off the stack.
-    ///
-    /// # Panics
-    ///
-    /// If the backing array is empty.
-    pub fn new_in(backing: &mut [u8]) -> Self {
-        assert_ne!(backing, []);
-
-        let ptr = backing.as_mut_ptr();
-        let length = backing.len();
-
-        // SAFETY: `ptr` and `length` both come from the same backing slice.
-        let alloc = unsafe { region::Allocation::from_raw_parts(ptr, length) };
-
-        Self::with_alloc(alloc, true)
-    }
-
-    fn with_alloc(mut alloc: region::Allocation, new_in: bool) -> Self {
-        debug_assert_ne!(alloc.as_ptr::<u8>(), std::ptr::null());
-
-        // SAFETY: allocation succeeded, therefore `start` cannot be Null.
-        let head = unsafe { std::ptr::NonNull::new_unchecked(alloc.as_mut_ptr()) };
-
-        Self {
-            alloc: std::mem::ManuallyDrop::new(alloc),
-            head: std::cell::Cell::new(head),
-            new_in,
-        }
-    }
-
+#[allow(private_bounds)]
+impl<Mem: sealed::MemoryRegion> Arena<Mem> {
     /// Returns the total amount of memory the arena has access to.
     pub fn capacity(&self) -> usize {
         self.alloc.len()
@@ -209,11 +212,73 @@ impl Arena {
         // SAFETY: head_prev contains the previous head of the arena, which can never be null.
         unsafe { std::ptr::NonNull::new_unchecked(head.as_ptr().with_addr(head_prev)) }
     }
+
+    fn with_alloc(mut alloc: region::Allocation) -> Self {
+        debug_assert_ne!(alloc.as_ptr::<u8>(), std::ptr::null());
+
+        // SAFETY: allocation succeeded, therefore `start` cannot be Null.
+        let head = unsafe { std::ptr::NonNull::new_unchecked(alloc.as_mut_ptr()) };
+
+        Self {
+            alloc: std::mem::ManuallyDrop::new(alloc),
+            head: std::cell::Cell::new(head),
+            _phantom: std::marker::PhantomData,
+        }
+    }
+}
+
+impl Arena<Heap> {
+    /// Tries to initialize a new arena, allocating _at least_ `size` bytes of space.
+    ///
+    /// # Allocation
+    ///
+    /// The amount of bytes allocated is rounded up to the nearest multiple of the OS' page size.
+    ///
+    /// # Errors
+    ///
+    /// If the allocation fails.
+    ///
+    /// # Panics
+    ///
+    /// If `size` is 0.
+    pub fn new(size: usize) -> Result<Self, std::io::Error> {
+        assert_ne!(size, 0);
+
+        let alloc = match region::alloc(size, region::Protection::READ_WRITE) {
+            Ok(alloc) => alloc,
+            Err(err) => return Err(err.into_io_error()),
+        };
+
+        Ok(Self::with_alloc(alloc))
+    }
+}
+
+impl Arena<Stack> {
+    /// Creates a new arena from a manually provided backing slice of memory.
+    ///
+    /// # Allocation
+    ///
+    /// This method does not allocate and can be used to initialize the arena off the stack.
+    ///
+    /// # Panics
+    ///
+    /// If the backing array is empty.
+    pub fn new_in(backing: &mut [u8]) -> Self {
+        assert_ne!(backing, []);
+
+        let ptr = backing.as_mut_ptr();
+        let length = backing.len();
+
+        // SAFETY: `ptr` and `length` both come from the same backing slice.
+        let alloc = unsafe { region::Allocation::from_raw_parts(ptr, length) };
+
+        Self::with_alloc(alloc)
+    }
 }
 
 // SAFETY: Arena's memory is already allocated up-front and is checked for alignment and overflow
 // before being returned.
-unsafe impl std::alloc::Allocator for Arena {
+unsafe impl<Mem: sealed::MemoryRegion> std::alloc::Allocator for Arena<Mem> {
     fn allocate(
         &self,
         layout_alloc: std::alloc::Layout,
@@ -446,11 +511,13 @@ unsafe impl std::alloc::Allocator for Arena {
     }
 }
 
-impl Drop for Arena {
+impl<Mem: sealed::MemoryRegion> Drop for Arena<Mem> {
     fn drop(&mut self) {
-        if !self.new_in {
+        // Rust does not support drop specialization. We use sealed trait bounds to get around those
+        // limitations.
+        if Mem::should_drop() {
             // SAFETY: we only drop the backing memory once, and only if it has actually been
-            // allocated by `region` (`self.new_in == false`)
+            // allocated by `region`
             unsafe { std::mem::ManuallyDrop::drop(&mut self.alloc) };
         }
     }
