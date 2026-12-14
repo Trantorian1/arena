@@ -67,4 +67,10 @@ region = "4.0.2"
 
 [dev-dependencies]
 bolero = "0.13.4"
-macro_util = { git = "https://github.com/trantorian1/macro_util", version = "0.1.0" }
+# NOTE: no version constraint here on purpose. `cargo publish` strips the
+# git component of dependency specifications from the published manifest and
+# only keeps versioned dev-dependencies, which would leave `macro_util`
+# pointing at crates.io (where it does not exist) and break packaging.
+# Without a version, the dev-dependency is dropped from the published
+# manifest entirely. The exact commit stays pinned in Cargo.lock.
+macro_util = { git = "https://github.com/trantorian1/macro_util" }
