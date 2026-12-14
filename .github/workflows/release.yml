@@ -133,8 +133,29 @@ jobs:
         run: |
           set -euo pipefail
 
+          compare_url="https://github.com/${GITHUB_REPOSITORY}/compare/main...release/${VERSION}"
+          if [ -n "${PREV_TAG}" ]; then
+            prev_desc="${PREV_TAG}"
+          else
+            prev_desc="none (first release)"
+          fi
+
+          # (A heredoc cannot be used here: its content would break the YAML
+          # block indentation.)
+          {
+            echo "Cuts release **v${VERSION}** of \`arena\`."
+            echo
+            echo "- Compare: <${compare_url}>"
+            echo "- Previous release: ${prev_desc}"
+            echo "- Version being cut: ${VERSION}"
+            echo
+            echo "Merging this PR merges main into the release branch. The merge push then"
+            echo "tags the release, creates the GitHub Release, and publishes to crates.io"
+            echo 'behind the `crates-io` environment approval.'
+          } > "${RUNNER_TEMP}/release-pr-body.md"
+
           gh pr create \
             --base "release/${VERSION}" \
             --head main \
             --title "release(${VERSION})" \
-            --body "Cuts release v${VERSION}."
+            --body-file "${RUNNER_TEMP}/release-pr-body.md"
