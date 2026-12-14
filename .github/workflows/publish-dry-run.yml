@@ -1,0 +1,29 @@
+---
+name: publish (dry run)
+
+on: pull_request
+
+# This workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs of this workflow on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: publish (dry run)
+    runs-on: ubuntu-latest
+    if: "startsWith(github.event.pull_request.title, 'chore: release')"
+
+    steps:
+      - uses: actions/checkout@v7
+
+      # Installs the toolchain pinned in rust-toolchain.toml
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: Try publishing
+        run: cargo publish --dry-run
