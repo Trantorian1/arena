@@ -23,9 +23,11 @@ jobs:
       - name: Install actionlint
         run: |
           curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | \
-          tar -xzO actionlint > actionlint && \
-          install -m 755 actionlint /usr/local/bin/actionlint
+          tar -xzO actionlint > actionlint-out && \
+          install -m 755 actionlint-out /usr/local/bin/actionlint
 
       - name: Check workflow files
-        run: actionlint -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}}%0A```%0A{{replace $err.Snippet "\\n" "%0A"}}%0A```\n{{end}}' -ignore 'SC2016:'
+        run: |-
+          # shellcheck disable=SC2016
+          actionlint -format '{{range $err := .}}::error file={{$err.Filepath}},line={{$err.Line}},col={{$err.Column}}::{{$err.Message}}%0A```%0A{{replace $err.Snippet "\\n" "%0A"}}%0A```\n{{end}}'
 
