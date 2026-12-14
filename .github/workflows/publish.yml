@@ -82,6 +82,61 @@ jobs:
   publish:
     name: Publish to crates.io
     runs-on: ubuntu-latest
+    needs: tag-and-release
+    # Publishing waits for approval from the `crates-io` environment's
+    # required reviewers.
+    environment: crates-io
     steps:
-      - name: Placeholder
-        run: echo todo
+      - name: Checkout tagged commit
+        uses: actions/checkout@v7
+        with:
+          # Check out the tag itself so that what gets published is exactly
+          # the content that was tagged and released.
+          ref: refs/tags/v${{ needs.tag-and-release.outputs.version }}
+
+      # Installs the toolchain pinned in rust-toolchain.toml.
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      - name: Select publish auth mode
+        id: auth-mode
+        env:
+          TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+
+          # First release: the CARGO_REGISTRY_TOKEN secret holds a long-lived
+          # crates.io API token.
+          #
+          # Post-1.0.0 migration to trusted publishing: register this
+          # repository and workflow on crates.io (crate Settings → Trusted
+          # Publishing), then delete the CARGO_REGISTRY_TOKEN secret. With
+          # the secret gone, this workflow falls through to the OIDC path
+          # below and crates.io issues a short-lived token for the exact
+          # workflow that is running.
+          if [ -n "${TOKEN}" ]; then
+            echo "mode=token" >> "${GITHUB_OUTPUT}"
+          else
+            echo "mode=oidc" >> "${GITHUB_OUTPUT}"
+          fi
+
+      # Packages the crate and verifies it compiles from the packaged
+      # sources before anything is uploaded. This also validates that the
+      # `macro_util` git dev-dependency does not block packaging.
+      - name: Dry-run publish
+        run: cargo publish --dry-run
+
+      # Trusted publishing: exchange the workflow's GitHub OIDC token for a
+      # short-lived crates.io token. Skipped when the API token secret is
+      # set (first release).
+      - name: Exchange OIDC token for crates.io token
+        if: ${{ steps.auth-mode.outputs.mode == 'oidc' }}
+        uses: rust-lang/crates-io-auth-action@v1
+        id: oidc-auth
+
+      - name: Publish to crates.io
+        env:
+          # Prefers the OIDC-exchanged token; falls back to the long-lived
+          # API token secret for the first release.
+          CARGO_REGISTRY_TOKEN: ${{ steps.oidc-auth.outputs.token || secrets.CARGO_REGISTRY_TOKEN }}
+        run: cargo publish
