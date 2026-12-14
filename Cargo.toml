@@ -1,13 +1,14 @@
 [package]
 name = "arena_static"
 version = "1.0.0"
+rust-version = "1.88.0"
 edition = "2024"
 description = "Fixed-size arena bumb allocator"
 license = "MIT"
 repository = "https://github.com/Trantorian1/arena"
+# See https://crates.io/category_slugs
+categories = ["memory-management", "rust-patterns"]
 keywords = ["allocator", "allocation", "arena", "bumb"]
-categories = ["Memory management", "Rust patterns"]
-rust-version = "1.88.0"
 
 # Kani
 
