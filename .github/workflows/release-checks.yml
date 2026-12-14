@@ -49,9 +49,31 @@ jobs:
           echo "Comparing against baseline ${prev_tag}."
           cargo semver-checks check-release --baseline-rev "${prev_tag}"
 
+  # Kani formally proves the unsafe invariants of the Arena allocator
+  # (see the `validate` module in lib.rs). That formal verification is the
+  # crate's core guarantee, so every release must re-prove it rather than
+  # rely on the proofs from a previous release.
   kani:
     name: cargo kani
     runs-on: ubuntu-latest
+    # Kani's model checking is expensive; give it a generous budget.
+    timeout-minutes: 180
     steps:
-      - name: Placeholder
-        run: echo todo
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # Installs the toolchain pinned in rust-toolchain.toml, matching the
+      # other workflows in this repository.
+      - name: Install Rust toolchain
+        uses: actions-rust-lang/setup-rust-toolchain@v2
+
+      # Kani is not a rustup component: install the verifier's installer
+      # package, then let it download the prebuilt verifier and its
+      # supporting libraries. Pinned to the version used during development.
+      - name: Install Kani
+        run: |
+          cargo install --locked kani-verifier --version 0.68.0
+          cargo kani setup
+
+      - name: Run Kani proofs
+        run: cargo kani --tests
