@@ -24,7 +24,7 @@ jobs:
         run: |-
           curl -fsSL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz | \
           gzip -d > actionlint && \
-          install -m 755 /usr/local/bin/actionlint
+          install -m 755 actionlint /usr/local/bin/actionlint
 
       - name: Check workflow files
         run: actionlint -color
