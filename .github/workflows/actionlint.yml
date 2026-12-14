@@ -24,9 +24,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' v1.7.11
-          gh attestation verify -R rhysd/actionlint actionlint_1.7.11_linux_amd64.tar.gz
-          tar -xf actionlint_1.7.11_linux_amd64.tar.gz
+          gh release download --repo rhysd/actionlint --pattern '*_linux_amd64.tar.gz' v1.7.12
+          gh attestation verify -R rhysd/actionlint actionlint_1.7.12_linux_amd64.tar.gz
+          tar -xf actionlint_1.7.12_linux_amd64.tar.gz
           install -m 755 actionlint /usr/local/bin/actionlint
 
       - name: Check workflow files
