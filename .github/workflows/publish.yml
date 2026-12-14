@@ -24,9 +24,60 @@ jobs:
   tag-and-release:
     name: Tag and GitHub Release
     runs-on: ubuntu-latest
+    outputs:
+      # The version parsed from the release branch's Cargo.toml, reused by
+      # the publish job to check out the exact tag.
+      version: ${{ steps.version.outputs.version }}
     steps:
-      - name: Placeholder
-        run: echo todo
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Resolve and verify version
+        id: version
+        run: |
+          set -euo pipefail
+
+          # Robust TOML extraction using Python's stdlib parser instead of
+          # grepping the manifest.
+          version="$(python3 -c 'import tomllib; print(tomllib.load(open("Cargo.toml", "rb"))["package"]["version"])')"
+
+          # The version in Cargo.toml must match the release branch name:
+          # release/X.Y.Z <-> X.Y.Z.
+          branch_version="${GITHUB_REF_NAME#release/}"
+          if [ "${version}" != "${branch_version}" ]; then
+            echo "::error::Cargo.toml version ${version} does not match release branch ${GITHUB_REF_NAME}"
+            exit 1
+          fi
+
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+          echo "Release version: ${version}"
+
+      - name: Tag the merged commit and create the GitHub Release
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+
+          # Idempotency guard: if the tag already exists, there is nothing
+          # to do. This can happen when the release branch is re-pushed.
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null 2>&1; then
+            echo "Tag v${VERSION} already exists; skipping tag and GitHub Release creation."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          # Tag the merged commit (the push that triggered this workflow).
+          git tag "v${VERSION}"
+          git push origin "v${VERSION}"
+
+          # Notes are auto-generated from the merged PRs since the previous
+          # tag. The tag push above uses GITHUB_TOKEN and does not retrigger
+          # this workflow (and the branch filter would exclude it anyway).
+          gh release create "v${VERSION}" \
+            --title "v${VERSION}" \
+            --generate-notes
 
   publish:
     name: Publish to crates.io
