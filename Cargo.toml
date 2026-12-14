@@ -73,4 +73,4 @@ allocator-api2 = "0.4.0"
 
 [dev-dependencies]
 bolero = "0.13.4"
-macro_util = { git = "https://github.com/trantorian1/macro_util", version = "0.1.0" }
+macro_util = { git = "https://github.com/trantorian1/macro_util" }
