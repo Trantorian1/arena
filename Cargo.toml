@@ -7,7 +7,7 @@ license = "MIT"
 repository = "https://github.com/Trantorian1/arena"
 keywords = ["allocator", "allocation", "arena", "bumb"]
 categories = ["Memory management", "Rust patterns"]
-rust-version = "1.100.0"
+rust-version = "1.88.0"
 
 # Kani
 
