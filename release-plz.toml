@@ -2,4 +2,4 @@
 release_always = false
 
 pr_branch_prefix = "release-"
-pr_lables = ["release"]
+pr_labels = ["release"]
