@@ -1,4 +1,4 @@
-# Arena
+# `arena_static`
 
 **A formally verified fixed-size arena allocator**
 
@@ -39,7 +39,7 @@ cargo kani --tests
 ## Example
 
 ```rust
-use arena::Arena;
+use arena_static::Arena;
 
 fn main() {
     // The block of memory reserved by the arena is rounded up to the nearest OS
