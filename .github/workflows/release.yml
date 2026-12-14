@@ -90,3 +90,31 @@ jobs:
             echo "::error::tag v${VERSION} already exists"
             exit 1
           fi
+
+      - name: Create release branch
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          PREV_TAG: ${{ steps.prev.outputs.prev_tag }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if [ -n "${PREV_TAG}" ]; then
+            # A previous release exists: base the branch on its tagged commit
+            # so the release branch carries the released history.
+            git checkout -b "release/${VERSION}" "${PREV_TAG}"
+          else
+            # First release: start from an empty orphan branch so the release
+            # contains no pre-release history.
+            git checkout --orphan "release/${VERSION}"
+            git rm -rf .
+            git commit --allow-empty -m "chore(release): empty root for release/${VERSION}"
+          fi
+
+          # Push with the default GITHUB_TOKEN: pushes made with it do not
+          # trigger workflows, which is what we want here since the release
+          # has not been reviewed yet. The release PR below is opened with a
+          # PAT instead so the release-PR checks do run.
+          git push origin "release/${VERSION}"
