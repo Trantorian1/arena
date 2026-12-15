@@ -22,12 +22,11 @@ jobs:
       pull-requests: read
 
     steps:
-      - &checkout
-        name: Checkout repository
+      - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
-          persist-credentials: false
+          persist-credentials: true
 
       - &install-rust
         name: Install Rust toolchain
@@ -68,7 +67,12 @@ jobs:
       cancel-in-progress: false
 
     steps:
-      - *checkout
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
       - *install-rust
 
       # Generating a GitHub token, so that PRs and tags created by
