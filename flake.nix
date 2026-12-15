@@ -43,7 +43,7 @@
         packages = {
           sandbox = opencode-sandbox'.packages.sandbox.override {
             opencode-sandbox = {
-              git.remote.url = "https://github.com/Trantorian1/arena";
+              git.remote.url = "https://github.com/Trantorian1/arena_static";
               git.shutdown.pushOnExit = false;
               git.withLocalChanges = true;
 

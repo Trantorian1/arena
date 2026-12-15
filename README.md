@@ -4,7 +4,7 @@
 
 [![Docs.rs Documentation](https://img.shields.io/docsrs/arena_static)](https://docs.rs/arena_static/latest/arena_static/)
 [![Crates.io Version](https://img.shields.io/crates/v/arena_static)](https://crates.io/crates/arena_static)
-[![Tests action on GitHub](https://github.com/Trantorian1/arena/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena/actions?query=workflow%3Atests)
+[![Tests action on GitHub](https://github.com/Trantorian1/arena_static/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena_static/actions?query=workflow%3Atests)
 
 ## Allocation strategy
 
