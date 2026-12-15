@@ -77,4 +77,6 @@ region = "4.0.2"
 
 [dev-dependencies]
 bolero = "0.13.4"
-macro_util = { git = "https://github.com/trantorian1/macro_util" }
+
+macro_util.git = "https://github.com/trantorian1/macro_util"
+macro_util.rev = "e4d498f865257aaed0990c6be92df9c7f8fc6a42"

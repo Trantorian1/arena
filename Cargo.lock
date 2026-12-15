@@ -208,7 +208,7 @@ checksum = "b0d28e293f2b8c9d2b2d1c0193bd3c1cbdc0d2cf396888dc01162f7cf9d6c3f3"
 [[package]]
 name = "macro_util"
 version = "0.1.0"
-source = "git+https://github.com/trantorian1/macro_util#c6501edadd01b93bb219e15c5143a6908068c2a0"
+source = "git+https://github.com/trantorian1/macro_util?rev=e4d498f865257aaed0990c6be92df9c7f8fc6a42#e4d498f865257aaed0990c6be92df9c7f8fc6a42"
 
 [[package]]
 name = "memchr"
