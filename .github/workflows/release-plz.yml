@@ -35,6 +35,17 @@ jobs:
         with:
           toolchain: stable
 
+      - name: Setup git tag signature
+        env:
+          SSH_SIGNING_KEY: ${{ secrets.SSH_SIGNING_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          echo "$SSH_SIGNING_KEY" > ~/.ssh/signing_key
+          chmod 600 ~/.ssh/signing_key
+          git config gpg.format ssh
+          git config user.signingkey ~/.ssh/signing_key
+          git config tag.gpgSign true
+
       - name: Run release-plz
         uses: release-plz/action@9e6a522cd311cdbedafbbb111a9aa82d2f97f90b
         with:
