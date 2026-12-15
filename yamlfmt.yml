@@ -1,0 +1,6 @@
+---
+formatter:
+  type: basic
+  retain_line_breaks: true
+  trim_trailing_whitespace: true
+  include_document_start: true

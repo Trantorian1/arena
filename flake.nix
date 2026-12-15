@@ -65,6 +65,7 @@
 
               actionlint
               rumdl
+              yamlfmt
 
               kani-flake'.packages.kani
               (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)
