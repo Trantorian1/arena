@@ -1,0 +1,31 @@
+---
+name: taplo
+
+on: pull_request
+
+# This workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs of this workflow on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  taplo:
+    name: taplo
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install taplo
+        run: |
+          curl -fsSL https://github.com/tamasfe/taplo/releases/download/0.10.0/taplo-linux-x86_64.gz | \
+          gzip -d > taplo && \
+          install -m 755 taplo /usr/local/bin/taplo
+
+      - name: Check TOML formatting
+        run: taplo fmt --check
+
