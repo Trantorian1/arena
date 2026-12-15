@@ -28,7 +28,7 @@ jobs:
         with:
           filters: |
             files:
-              - '**.md'
+              - '**/*.md'
 
   rumdl:
     name: rumdl
