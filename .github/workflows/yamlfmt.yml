@@ -1,0 +1,30 @@
+---
+name: yamlfmt
+
+on: pull_request
+
+# This workflow only reads the repository.
+permissions:
+  contents: read
+
+# Cancel superseded runs of this workflow on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  yamlfmt:
+    name: yamlfmt
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install yamlfmt
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |-
+          gh release download --repo google/yamlfmt --pattern '*_Linux_x86_64.tar.gz' v0.21.0
+          gh attestation verify -R google/yamlfmt yamlfmt_0.21.0_Linux_x86_64.tar.gz
+          tar -xf yamlfmt_0.21.0_Linux_x86_64.tar.gz
+          install -m 755 yamlfmt /usr/local/bin/yamlfmt
