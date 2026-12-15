@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1](https://github.com/Trantorian1/arena_static/compare/v1.0.0...v1.0.1) - 2026-12-15
+
+### Fixed
+
+- *(release-plz)* use a more recent version of rustc ([#27](https://github.com/Trantorian1/arena_static/pull/27))
+
+### Other
+
+- *(links)* remove dead links ([#34](https://github.com/Trantorian1/arena_static/pull/34))
+- *(release)* setup trusted publishing ([#33](https://github.com/Trantorian1/arena_static/pull/33))
+- *(cargo)* update package repository ([#32](https://github.com/Trantorian1/arena_static/pull/32))
+- *(pin)* use explicit commit hashes instead of versions ([#31](https://github.com/Trantorian1/arena_static/pull/31))
+- *(readme)* update badges ([#28](https://github.com/Trantorian1/arena_static/pull/28))
+- *(glob)* limit runs to affected files ([#26](https://github.com/Trantorian1/arena_static/pull/26))
+- *(yamlfmt)* check yaml files ([#25](https://github.com/Trantorian1/arena_static/pull/25))
+- *(rumdl)* check markdown files ([#24](https://github.com/Trantorian1/arena_static/pull/24))
+- *(taplo)* setup taplo checks ([#23](https://github.com/Trantorian1/arena_static/pull/23))
+
 ## [1.0.0](https://github.com/Trantorian1/arena_static/releases/tag/v1.0.0) - 2026-12-14
 
 ### Added
