@@ -2,9 +2,9 @@
 
 ## A formally verified fixed-size arena allocator
 
-[![badge-docs](https://img.shields.io/github/actions/workflow/status/trantorian1/arena/publish-docs.yml?label=docs)](https://trantorian1.github.io/arena/)
-![badge-version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FTrantorian1%2Farena%2Frefs%2Fheads%2Fmain%2FCargo.toml&query=package.version&label=version)
-[![badge-tests](https://github.com/Trantorian1/arena/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena/actions?query=workflow%3Atests)
+[![Docs.rs Documentation](https://img.shields.io/docsrs/arena_static)](https://docs.rs/arena_static/latest/arena_static/)
+[![Crates.io Version](https://img.shields.io/crates/v/arena_static)](https://crates.io/crates/arena_static)
+[![Tests action on GitHub](https://github.com/Trantorian1/arena/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena/actions?query=workflow%3Atests)
 
 ## Allocation strategy
 
