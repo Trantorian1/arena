@@ -28,3 +28,6 @@ jobs:
           gh attestation verify -R rvben/rumdl rumdl-v0.4.2-x86_64-unknown-linux-gnu.tar.gz
           tar -xf rumdl-v0.4.2-x86_64-unknown-linux-gnu.tar.gz
           install -m 755 rumdl /usr/local/bin/rumdl
+
+      - name: Check markdown formatting
+        run: rumdl check .
