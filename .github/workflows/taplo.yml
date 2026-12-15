@@ -1,7 +1,10 @@
 ---
 name: taplo
 
-on: pull_request
+on:
+  pull_request:
+    paths:
+      - '**.toml'
 
 # This workflow only reads the repository.
 permissions:

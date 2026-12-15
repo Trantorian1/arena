@@ -1,7 +1,10 @@
 ---
 name: docs
 
-on: pull_request
+on:
+  pull_request:
+    paths:
+      - '**.rs'
 
 # This workflow only reads the repository.
 permissions:

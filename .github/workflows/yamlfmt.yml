@@ -1,7 +1,11 @@
 ---
 name: yamlfmt
 
-on: pull_request
+on:
+  pull_request:
+    paths:
+      - '**.yml'
+      - '**.yaml'
 
 # This workflow only reads the repository.
 permissions:

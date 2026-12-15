@@ -1,7 +1,10 @@
 ---
 name: actionlint
 
-on: pull_request
+on:
+  pull_request:
+    paths:
+      - '.github/**'
 
 # This workflow only reads the repository.
 permissions:
