@@ -3,7 +3,7 @@ name = "arena_static"
 
 description = "Fixed-size arena bumb allocator"
 license = "MIT"
-repository = "https://github.com/Trantorian1/arena"
+repository = "https://github.com/Trantorian1/arena_static"
 
 edition = "2024"
 rust-version = "1.88.0"
