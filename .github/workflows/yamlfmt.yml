@@ -28,8 +28,9 @@ jobs:
         with:
           filters: |
             files:
-              - '**.yml'
-              - '**.yaml'
+              - '**/*.yml'
+              - '**/*.yaml'
+              - 'yamlfmt.yml'
 
   yamlfmt:
     name: yamlfmt

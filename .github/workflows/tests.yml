@@ -28,7 +28,10 @@ jobs:
         with:
           filters: |
             files:
-              - '**.rs'
+              - '**/*.rs'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
 
   test:
     name: cargo test

@@ -28,7 +28,8 @@ jobs:
         with:
           filters: |
             files:
-              - '**.toml'
+              - '**/*.toml'
+              - 'taplo.toml'
 
   taplo:
     name: taplo

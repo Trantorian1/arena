@@ -28,7 +28,11 @@ jobs:
         with:
           filters: |
             files:
-              - '**.rs'
+              - '**/*.rs'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
+              - 'clippy.toml'
 
   clippy:
     name: cargo clippy
