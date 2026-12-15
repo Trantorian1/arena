@@ -60,9 +60,11 @@
             packages = with pkgs; [
               self'.formatter
 
-              actionlint
               cargo-bolero
               gcc
+
+              actionlint
+              rumdl
 
               kani-flake'.packages.kani
               (rust-bin.fromRustupToolchainFile ./rust-toolchain.toml)

@@ -1,36 +1,41 @@
 # `arena_static`
 
-**A formally verified fixed-size arena allocator**
+## A formally verified fixed-size arena allocator
 
-[![](https://img.shields.io/github/actions/workflow/status/trantorian1/arena/publish-docs.yml?label=docs)](https://trantorian1.github.io/arena/)
-![](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FTrantorian1%2Farena%2Frefs%2Fheads%2Fmain%2FCargo.toml&query=package.version&label=version)
-[![](https://github.com/Trantorian1/arena/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena/actions?query=workflow%3Atests)
+[![badge-docs](https://img.shields.io/github/actions/workflow/status/trantorian1/arena/publish-docs.yml?label=docs)](https://trantorian1.github.io/arena/)
+![badge-version](https://img.shields.io/badge/dynamic/toml?url=https%3A%2F%2Fraw.githubusercontent.com%2FTrantorian1%2Farena%2Frefs%2Fheads%2Fmain%2FCargo.toml&query=package.version&label=version)
+[![badge-tests](https://github.com/Trantorian1/arena/workflows/tests/badge.svg)](https://github.com/Trantorian1/arena/actions?query=workflow%3Atests)
 
 ## Allocation strategy
 
-`Arena` is meant to simplify static memory allocation by abstracting away memory reservation from
-the way in which it is accessed. New allocations take place at the head of the arena and consist of
-a simple pointer incrementation. Each new allocation is also followed by a few extra bits of
-information which encode the address of the previous head. This allows for optimizations around
-reallocation as well as deallocation.
+`Arena` is meant to simplify static memory allocation by abstracting away memory
+reservation from the way in which it is accessed. New allocations take place at
+the head of the arena and consist of a simple pointer incrementation. Each new
+allocation is also followed by a few extra bits of information which encode the
+address of the previous head. This allows for optimizations around reallocation
+as well as deallocation.
 
-When a block of memory is _reallocated_, if it is at the head of the arena it is grown in-place.
-Otherwise a new block of memory is handed out and the previous data copied over to it. When a block
-of memory is _deallocated_, if it is at the head of the arena then that memory is reclaimed, which
-consists of a simple pointer decrement. This allows collections to be properly freed on drop and
+When a block of memory is _reallocated_, if it is at the head of the arena it is
+grown in-place. Otherwise a new block of memory is handed out and the previous
+data copied over to it. When a block of memory is _deallocated_, if it is at the
+head of the arena then that memory is reclaimed, which consists of a simple
+pointer decrement. This allows collections to be properly freed on drop and
 avoids leakage on long-running tasks.
 
-Special care should be taken to keep the currently active collection at the head of the arena in
-order to avoid leakage caused by reallocations which cannot grow in-place. This is all the more
-important in the context of static memory allocation which forbids us from requesting more memory 
-at runtime. In practice, this means that you should only mutate a single collection at once, as
-interleaving mutations between several collections will lead to rampant memory growth.
+Special care should be taken to keep the currently active collection at the head
+of the arena in order to avoid leakage caused by reallocations which cannot grow
+in-place. This is all the more important in the context of static memory
+allocation which forbids us from requesting more memory at runtime. In practice,
+this means that you should only mutate a single collection at once, as
+interleaving mutations between several collections will lead to rampant memory
+growth.
 
 ## Formal proving
 
-Testing uses [kani] under the hood to formally prove certain `unsafe` properties of the `Arena`
-allocator. Those tests can be found under the `validate` module in `lib.rs`, along with a short 
-description of the invariants being exercised. The full set of proofs can be run with:
+Testing uses [kani] under the hood to formally prove certain `unsafe` properties
+of the `Arena` allocator. Those tests can be found under the `validate` module
+in `lib.rs`, along with a short description of the invariants being exercised.
+The full set of proofs can be run with:
 
 ```bash
 cargo kani --tests
