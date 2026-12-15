@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@v4.1.4
+
       - name: Install yamlfmt
         env:
           GH_TOKEN: ${{ github.token }}
