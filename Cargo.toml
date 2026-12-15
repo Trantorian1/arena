@@ -7,7 +7,7 @@ repository = "https://github.com/Trantorian1/arena_static"
 
 edition = "2024"
 rust-version = "1.88.0"
-version = "1.0.1"
+version = "1.1.0"
 
 # See https://crates.io/category_slugs
 categories = ["memory-management", "rust-patterns"]
