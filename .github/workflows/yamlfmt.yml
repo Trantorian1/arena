@@ -1,11 +1,7 @@
 ---
 name: yamlfmt
 
-on:
-  pull_request:
-    paths:
-      - '**.yml'
-      - '**.yaml'
+on: pull_request
 
 # This workflow only reads the repository.
 permissions:
@@ -17,9 +13,30 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    outputs:
+      should-run: ${{ steps.changes.outputs.files }}
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check file changes
+        uses: dorny/paths-filter@v4
+        id: changes
+        with:
+          filters: |
+            files:
+              - '**.yml'
+              - '**.yaml'
+
   yamlfmt:
     name: yamlfmt
     runs-on: ubuntu-latest
+
+    needs: changes
+    if: needs.changes.outputs.should-run == 'true'
 
     steps:
       - uses: actions/checkout@v7
